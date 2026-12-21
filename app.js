@@ -9,10 +9,11 @@ if(!db){
     {id:4,name:'ဝက်ခေါက်',price:18500,cost:13000,stock:41,barcode:'8901111111114'},
     {id:5,name:'ကြက်တောင်ပံ',price:16500,cost:11000,stock:5,barcode:'8901111111115'},
     {id:6,name:'၃မျိုးဆက် အိုးစိမ်ဗူး',price:25000,cost:17000,stock:23,barcode:'8901111111116'},
-  ],sales:[],customers:[],orders:[],history:[],isSample:true};
-  save();
+  ],sales:[],customers:[],orders:[],history:[],isSample:true,updatedAt:0};
+  localStorage.setItem('buildmmposv4',JSON.stringify(db));
 }
-function save(){db.updatedAt=Date.now();localStorage.setItem('buildmmposv4',JSON.stringify(db));if(typeof cloudPush==='function')cloudPush()}
+let dbOwner=localStorage.getItem('buildmmposv4_owner')||null;
+function save(){db.updatedAt=Date.now();localStorage.setItem(dbOwner?'buildmmposv4:'+dbOwner:'buildmmposv4',JSON.stringify(db));if(dbOwner)localStorage.setItem('buildmmposv4_owner',dbOwner);if(typeof cloudPush==='function')cloudPush()}
 if(!db.stockLog)db.stockLog=[];
 if(!db.onlineOrders)db.onlineOrders=[];
 if(!db.closings)db.closings=[];
