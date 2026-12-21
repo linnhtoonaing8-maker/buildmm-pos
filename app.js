@@ -1,0 +1,661 @@
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const todayKey=()=>new Date().toISOString().slice(0,10);
+let db=JSON.parse(localStorage.getItem('buildmmposv4')||'null');
+if(!db){
+  db={products:[
+    {id:1,name:'သီးစုံအချဉ်ပေါင်း',price:13500,cost:9000,stock:86,barcode:'8901111111111'},
+    {id:2,name:'ကြက်ခြေထောက်',price:17500,cost:12000,stock:54,barcode:'8901111111112'},
+    {id:3,name:'အမဲခေါက်',price:19500,cost:14000,stock:8,barcode:'8901111111113'},
+    {id:4,name:'ဝက်ခေါက်',price:18500,cost:13000,stock:41,barcode:'8901111111114'},
+    {id:5,name:'ကြက်တောင်ပံ',price:16500,cost:11000,stock:5,barcode:'8901111111115'},
+    {id:6,name:'၃မျိုးဆက် အိုးစိမ်ဗူး',price:25000,cost:17000,stock:23,barcode:'8901111111116'},
+  ],sales:[],customers:[],orders:[],history:[],isSample:true};
+  save();
+}
+function save(){db.updatedAt=Date.now();localStorage.setItem('buildmmposv4',JSON.stringify(db));if(typeof cloudPush==='function')cloudPush()}
+if(!db.stockLog)db.stockLog=[];
+if(!db.onlineOrders)db.onlineOrders=[];
+if(!db.closings)db.closings=[];
+if(!db.repayments)db.repayments=[];
+if(!db.settings)db.settings={shopName:db.shopName||'Zuu ဆိုင်',owner:'',phone:'',address:'',footer:'ကျေးဇူးတင်ပါတယ်'};
+function logStock(p,change,type,note){
+  const now=new Date();
+  db.stockLog.push({id:Date.now()+Math.random(),day:todayKey(),time:now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),product:p.name,change,after:p.stock,type,note:note||''});
+}
+let cart={},payMethod='ငွေသား',editId=null,menuId=null,priceMode='retail';
+function prodPrice(p){return priceMode==='wholesale'&&p.wsPrice?p.wsPrice:p.price}
+function setPriceMode(m){priceMode=m;document.querySelectorAll('#priceToggle span').forEach(x=>x.classList.toggle('on',x.dataset.m===m));render()}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2300)}
+function go(v){
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  document.querySelectorAll('#sideNav div,#bottomNav div').forEach(d=>d.classList.toggle('on',d.dataset.v===v));
+  window.scrollTo(0,0);render();
+}
+document.querySelectorAll('#sideNav div,#bottomNav div').forEach(d=>d.onclick=()=>go(d.dataset.v));
+document.querySelectorAll('.pay').forEach(p=>p.onclick=()=>{payMethod=p.dataset.pay;document.querySelectorAll('.pay').forEach(x=>x.classList.toggle('on',x===p))});
+
+function handleBarcode(e){
+  if(e.key!=='Enter')return;
+  const code=e.target.value.trim();
+  const p=db.products.find(x=>x.barcode===code);
+  if(p){addCart(p.id);toast('တွေ့ပြီ — '+p.name)}else toast('Barcode မတွေ့ပါ');
+  e.target.value='';
+}
+/* Code 39 barcode bars */
+const C39={'0':'nnnwwnwnn','1':'wnnwnnnnw','2':'nnwwnnnnw','3':'wnwwnnnnn','4':'nnnwwnnnw','5':'wnnwwnnnn','6':'nnwwwnnnn','7':'nnnwnnwnw','8':'wnnwnnwnn','9':'nnwwnnwnn','A':'wnnnnwnnw','B':'nnwnnwnnw','C':'wnwnnwnnn','D':'nnnnwwnnw','E':'wnnnwwnnn','F':'nnwnwwnnn','G':'nnnnnwwnw','H':'wnnnnwwnn','I':'nnwnnwwnn','J':'nnnnwwwnn','K':'wnnnnnnww','L':'nnwnnnnww','M':'wnwnnnnwn','N':'nnnnwnnww','O':'wnnnwnnwn','P':'nnwnwnnwn','Q':'nnnnnnwww','R':'wnnnnnwwn','S':'nnwnnnwwn','T':'nnnnwnwwn','U':'wwnnnnnnw','V':'nwwnnnnnw','W':'wwwnnnnnn','X':'nwnnwnnnw','Y':'wwnnwnnnn','Z':'nwwnwnnnn','-':'nwnnnnwnw','.':'wwnnnnwnn',' ':'nwwnnnwnn','*':'nwnnwnwnn'};
+function barcodeHTML(code,unit){unit=unit||1;
+  const clean=('*'+String(code).toUpperCase().replace(/[^0-9A-Z\-. ]/g,'')+'*');
+  let bars='';
+  for(const ch of clean){
+    const pat=C39[ch]||C39['-'];
+    for(let i=0;i<9;i++){
+      const w=(pat[i]==='w'?3:1.4)*unit;
+      if(i%2===0)bars+=`<i style="width:${w}px"></i>`;
+      else bars+=`<i style="width:${w}px;background:transparent"></i>`;
+    }
+    bars+='<i style="width:'+(1.4*unit)+'px;background:transparent"></i>';
+  }
+  return `<div class="bc-bars">${bars}</div>`;
+}
+function openSheet(html){
+  document.getElementById('sheetContent').innerHTML=html;
+  document.getElementById('printArea').innerHTML=html;
+  document.getElementById('sheetModal').style.display='flex';
+}
+function closeSheet(){document.getElementById('sheetModal').style.display='none'}
+function printSheet(){window.print()}
+let labelProdId=null,labelSize='short';
+const LABEL_SIZES={short:{cols:4,unit:.62,label:'အတို'},medium:{cols:3,unit:.85,label:'အလတ်'},long:{cols:2,unit:1.15,label:'အရှည်'}};
+function showBarcode(id){
+  const p=db.products.find(x=>x.id===id);
+  if(!p.barcode){toast('Barcode နံပါတ် မရှိသေးပါ');return}
+  labelProdId=id;
+  openSheet(`<div style="text-align:left"><b style="font-size:17px">${p.name}</b>
+  <div style="color:var(--mut);font-size:13px;margin:3px 0 13px">Barcode label ထုတ်ရန် · Stock လက်ကျန် ${p.stock} ခု</div>
+  <label>အရေအတွက်</label>
+  <div class="qtyrow"><button onclick="labelQty(-10)">−10</button><button onclick="labelQty(-1)">−</button>
+  <input id="labelQtyInput" type="number" value="24" min="1" max="500" oninput="renderLabels()">
+  <button onclick="labelQty(1)">＋</button><button onclick="labelQty(10)">+10</button></div>
+  <label>မျဉ်းအရှည် (Label အရွယ်)</label>
+  <div class="sizeopts">
+    <div class="sizeopt" data-size="short" onclick="setLabelSize('short')">အတို<small>တစ်တန်း ၄ ခု · အထုပ်ငယ်</small></div>
+    <div class="sizeopt" data-size="medium" onclick="setLabelSize('medium')">အလတ်<small>တစ်တန်း ၃ ခု · ပုံမှန်</small></div>
+    <div class="sizeopt" data-size="long" onclick="setLabelSize('long')">အရှည်<small>တစ်တန်း ၂ ခု · အထုပ်ကြီး</small></div>
+  </div>
+  <div id="labelPreview"></div></div>`);
+  renderLabels();
+}
+function setLabelSize(sz){labelSize=sz;renderLabels()}
+function labelQty(d){
+  const inp=document.getElementById('labelQtyInput');
+  inp.value=Math.min(500,Math.max(1,(+inp.value||1)+d));
+  renderLabels();
+}
+function renderLabels(){
+  const p=db.products.find(x=>x.id===labelProdId);
+  const qty=Math.min(500,Math.max(1,+document.getElementById('labelQtyInput').value||1));
+  const sz=LABEL_SIZES[labelSize];
+  document.querySelectorAll('.sizeopt').forEach(o=>o.classList.toggle('on',o.dataset.size===labelSize));
+  const cell=`<div class="label-cell"><b style="font-size:12px">${p.name}</b>${barcodeHTML(p.barcode,sz.unit)}<div style="letter-spacing:2px;font-size:11px">${p.barcode}</div><b>${fmt(p.price)} ကျပ်</b></div>`;
+  const grid=`<div class="label-grid" style="grid-template-columns:repeat(${sz.cols},minmax(0,1fr))">${cell.repeat(qty)}</div>`;
+  document.getElementById('labelPreview').innerHTML=grid;
+  document.getElementById('printArea').innerHTML=grid;
+  const btn=document.querySelector('#sheetModal .btn.teal');
+  if(btn)btn.textContent='Print ထုတ်မည် ('+qty+' ခု · '+sz.label+')';
+}
+let lastReceipt=null;
+function showReceipt(s){
+  lastReceipt=s;
+  const rows=s.items.map(i=>`<div class="r"><span>${i.name} ×${i.qty}</span><span>${fmt(i.price*i.qty)}</span></div>`).join('');
+  const payRows=s.split?
+    [['ငွေသား',s.split.cash],['KPay',s.split.kpay],['WavePay',s.split.wave],['ကြွေး',s.split.credit]]
+      .filter(x=>x[1]>0).map(x=>`<div class="r"><span>${x[0]}</span><span>${fmt(x[1])}</span></div>`).join('')
+    :`<div class="r"><span>${s.pay}</span><span>${fmt(s.total)}</span></div>`;
+  openSheet(`<div class="receipt"><h2>${db.settings.shopName}</h2><div class="c">${db.settings.address?db.settings.address+'<br>':''}${db.settings.phone?db.settings.phone+'<br>':''}${s.day} · ${s.time}</div><hr>${rows}<hr>
+  ${s.discount?`<div class="r"><span>လျှော့ဈေး ${s.discount}%</span><span>-${fmt(s.subtotal-s.total)}</span></div>`:''}
+  <div class="r"><b>ကျသင့်ငွေ</b><b>${fmt(s.total)} ကျပ်</b></div><hr>${payRows}<hr><div class="c">${db.settings.footer}</div></div>
+  <button class="btn teal" style="margin-top:14px" onclick="shareReceipt()">🖨 Bluetooth Print</button>
+  <button class="btn" style="margin-top:9px" onclick="downloadReceipt()">ပုံ သိမ်းမည် / ပို့မည်</button>`);
+}
+function receiptCanvas(s){
+  const W=576,pad=28,lh=40;
+  const lines=[];
+  lines.push({t:db.settings.shopName,b:1,c:1,size:38});
+  if(db.settings.address)lines.push({t:db.settings.address,c:1,size:25});
+  if(db.settings.phone)lines.push({t:db.settings.phone,c:1,size:25});
+  lines.push({t:s.day+' · '+s.time,c:1,size:26});
+  lines.push({dash:1});
+  s.items.forEach(i=>{lines.push({l:i.name+' ×'+i.qty,r:fmt(i.price*i.qty),size:29});
+    lines.push({l:'  '+fmt(i.price)+' × '+i.qty,size:24,grey:1})});
+  lines.push({dash:1});
+  if(s.discount)lines.push({l:'လျှော့ဈေး '+s.discount+'%',r:'-'+fmt(s.subtotal-s.total),size:29});
+  lines.push({l:'ကျသင့်ငွေ',r:fmt(s.total)+' ကျပ်',b:1,size:34});
+  lines.push({dash:1});
+  if(s.split){[['ငွေသား',s.split.cash],['KPay',s.split.kpay],['WavePay',s.split.wave],['ကြွေး',s.split.credit]]
+    .filter(x=>x[1]>0).forEach(x=>lines.push({l:x[0],r:fmt(x[1]),size:29}))}
+  else lines.push({l:s.pay,r:fmt(s.total),size:29});
+  lines.push({dash:1});
+  lines.push({t:db.settings.footer,c:1,size:29});
+  const H=pad*2+lines.length*lh+20;
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const x=cv.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#111';
+  let y=pad+30;
+  lines.forEach(ln=>{
+    if(ln.dash){x.save();x.setLineDash([7,6]);x.strokeStyle='#888';x.beginPath();x.moveTo(pad,y-12);x.lineTo(W-pad,y-12);x.stroke();x.restore();y+=lh-14;return}
+    x.font=(ln.b?'bold ':'')+(ln.size||29)+'px sans-serif';
+    x.fillStyle=ln.grey?'#666':'#111';
+    if(ln.c){x.textAlign='center';x.fillText(ln.t,W/2,y)}
+    else{x.textAlign='left';x.fillText(ln.l,pad,y);
+      if(ln.r){x.textAlign='right';x.fillText(ln.r,W-pad,y)}}
+    y+=lh;
+  });
+  return cv;
+}
+function shareReceipt(){
+  if(!lastReceipt)return;
+  receiptCanvas(lastReceipt).toBlob(async blob=>{
+    const file=new File([blob],'receipt.png',{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:'ပြေစာ'})}catch(e){}
+    }else{downloadReceipt();toast('Share မရလို့ ပုံ သိမ်းပေးထားတယ် — Easy Thermal Print ကနေ ဖွင့် print ပါ')}
+  },'image/png');
+}
+function downloadReceipt(){
+  if(!lastReceipt)return;
+  const a=document.createElement('a');
+  a.href=receiptCanvas(lastReceipt).toDataURL('image/png');
+  a.download='receipt-'+lastReceipt.day+'.png';a.click();
+}
+
+function paidToday(){return db.sales.filter(s=>s.day===todayKey()&&s.pay!=='ကြွေး')}
+function applySettings(){
+  const st=db.settings;
+  document.getElementById('sideShopName').textContent=st.shopName||'BuildMM POS';
+  document.getElementById('dashShopName').textContent=st.shopName||'BuildMM POS';
+  const f={setShopName:st.shopName,setOwner:st.owner,setPhone:st.phone,setAddress:st.address,setFooter:st.footer};
+  Object.keys(f).forEach(id=>{const el=document.getElementById(id);if(el&&document.activeElement!==el)el.value=f[id]||''});
+}
+function saveSettings(){
+  db.settings={shopName:document.getElementById('setShopName').value.trim()||'BuildMM POS',
+    owner:document.getElementById('setOwner').value.trim(),phone:document.getElementById('setPhone').value.trim(),
+    address:document.getElementById('setAddress').value.trim(),footer:document.getElementById('setFooter').value.trim()||'ကျေးဇူးတင်ပါတယ်'};
+  save();applySettings();toast('ဆိုင်အချက်အလက် သိမ်းပြီးပြီ ✓');
+}
+function render(){
+  applySettings();
+  const d=new Date();
+  document.getElementById('todayLabel').textContent='ဒီနေ့ · '+d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  const ts=paidToday(),sum=ts.reduce((a,s)=>a+s.total,0),prof=ts.reduce((a,s)=>a+s.profit,0);
+  document.getElementById('kSales').textContent='MMK '+fmt(sum);
+  document.getElementById('kSalesSub').textContent='အရောင်း '+ts.length+' ခု ပြီးစီး';
+  document.getElementById('kProfit').textContent=fmt(prof);
+  document.getElementById('kLow').textContent=db.products.filter(p=>p.stock<=10).length;
+  document.getElementById('kCredit').textContent=fmt(db.customers.reduce((a,c)=>a+(c.credit||0),0))+' ကျပ်';
+  document.getElementById('orderBadge').textContent=db.orders.filter(o=>!o.deposit).length;
+  const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const last7=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));return d});
+  const vals=last7.map(d=>{const k=d.toISOString().slice(0,10);return db.sales.filter(x=>x.day===k&&x.pay!=='ကြွေး').reduce((a,x)=>a+x.total,0)});
+  const max=Math.max(...vals,1);
+  document.getElementById('chart').innerHTML=vals.map((v,i)=>{const d=last7[i];
+    const day=days[d.getDay()];
+    const cls=i===6?'hot':(v===max?'navy':'');
+    return `<div class="bar ${cls}"><i style="height:${Math.max(6,Math.round(v/max*92))}px"></i>${day}</div>`;
+  }).join('');
+  document.getElementById('dashOrders').innerHTML=db.onlineOrders.slice().reverse().slice(0,3).map(o=>
+    `<div class="item"><span><b>${o.name||'အမည်မသိ'}</b><small>${o.items.map(i=>i.name+' ×'+i.qty).join(' · ')}</small></span><span class="${o.deposit>0?'tag':'tag2'}">${o.deposit>0?'စရံရပြီး':'စရံစောင့်'}</span></div>`).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ</div>';
+  const expSoon=db.products.filter(p=>p.expiry&&Math.ceil((new Date(p.expiry)-new Date(todayKey()))/86400000)<=7);
+  document.getElementById('expiryWarn').innerHTML=expSoon.length?
+   `<div style="background:#fef6e0;border:1.5px solid #f2d38a;border-radius:16px;padding:14px;font-size:14px;margin-bottom:14px;line-height:1.7">⚠️ <b>သက်တမ်းကုန်ခါနီး ${expSoon.length} မျိုး</b><br>${expSoon.map(p=>p.name+' — '+p.expiry).join(' · ')}</div>`:'';
+  const ob=document.getElementById('orderBadge');if(ob)ob.textContent=db.onlineOrders.filter(o=>o.status==='စောင့်').length;
+  const sold={};db.sales.forEach(s=>s.items.forEach(i=>sold[i.name]=(sold[i.name]||0)+i.qty));
+  const top=Object.entries(sold).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  document.getElementById('dashTop').innerHTML=top.length?top.map(([n,q])=>`<div class="item"><span>${n}</span><b>${q} ခု</b></div>`).join(''):'<div class="empty">ဒီနေ့ အရောင်း မရှိသေးပါ</div>';
+  const q=(document.getElementById('searchProd').value||'').trim();
+  document.getElementById('sellGrid').innerHTML=db.products.filter(p=>p.name.includes(q)).map(p=>
+    `<div class="prod ${p.stock<=0?'out':''} ${cart[p.id]?'sel':''}" onclick="addCart(${p.id})">${cart[p.id]?`<span class="check">✓</span><span class="badge">${cart[p.id]}</span>`:''}${p.name}<b>${fmt(prodPrice(p))}</b><small>${priceMode==='wholesale'&&p.wsPrice?'လက်လီ '+fmt(p.price):'လက်ကျန် '+p.stock+' ခု'}</small></div>`).join('')||'<div class="empty">ပစ္စည်း မတွေ့ပါ</div>';
+  const sel=document.getElementById('selCustomer'),cur=sel.value;
+  sel.innerHTML='<option value="">Customer မရွေး</option>'+db.customers.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  sel.value=cur;
+  renderCart();
+  document.getElementById('orderList').innerHTML=db.onlineOrders.slice().reverse().map(o=>{
+    const refused=db.onlineOrders.filter(x=>x.phone&&x.phone===o.phone&&x.status==='ငြင်း').length;
+    return `<div class="prodcard"><b>${o.name||'အမည်မသိ'} · ${o.source}</b>
+     <small>${o.items.map(i=>i.name+' ×'+i.qty).join(' · ')}${o.address?' · '+o.address:''}${o.phone?' · '+o.phone:''}</small>
+     <div class="prodrow"><b>ကျန်ငွေ ${fmt(o.total-o.deposit)} ကျပ်</b>
+     <span class="${o.status==='ပို့ပြီး'?'tag':o.status==='ငြင်း'?'tag3':o.deposit>0?'tag':'tag2'}">${o.status!=='စောင့်'?o.status:o.deposit>0?'စရံရပြီး '+fmt(o.deposit)+(o.depMethod?' ('+o.depMethod+')':''):'စရံစောင့်'}</span></div>
+     ${refused&&o.status==='စောင့်'?`<div style="margin-top:8px"><span class="tag3">COD ငြင်းဖူး ${refused} ကြိမ် — စရံကြိုတောင်းပါ</span></div>`:''}
+     ${o.status==='စောင့်'?`<div style="display:flex;gap:8px;margin-top:11px">
+       <button class="minibtn" style="flex:1;padding:11px" onclick="orderStatus(${o.id},'ပို့ပြီး')">ပို့ပြီး ✓</button>
+       <button class="minibtn danger" style="flex:1;padding:11px" onclick="orderStatus(${o.id},'ငြင်း')">COD ငြင်း</button></div>`:''}
+    </div>`}).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ — အောက်က ခလုတ်နဲ့ ထည့်ပါ</div>';
+  renderOrderGrid();
+  const fd=document.getElementById('filterDate').value;
+  const list=(fd?db.sales.filter(s=>s.day===fd):db.sales.slice().reverse());
+  document.getElementById('salesList').innerHTML=list.map(s=>
+    `<div class="item"><span><b>${fmt(s.total)} ကျပ်</b><small>${s.day} ${s.time} · ${s.pay} · ${s.items.map(i=>i.name+' ×'+i.qty).join(', ')}</small></span>
+     <button class="minibtn" onclick='showReceipt(${JSON.stringify(s).replace(/'/g,"&#39;")})'>ပြေစာ</button></div>`).join('')||'<div class="empty">မှတ်တမ်း မရှိပါ</div>';
+  document.getElementById('custList').innerHTML=db.customers.map(c=>{
+    const pct=c.limit?Math.min(100,Math.round((c.credit||0)/c.limit*100)):0;
+    return `<div class="prodcard"><b>${c.name}</b>
+     <small>${c.phone||''} · ကြွေး ${fmt(c.credit||0)}${c.limit?' / limit '+fmt(c.limit):' · limit မသတ်မှတ်'}</small>
+     ${c.limit?`<div style="height:9px;background:#eef2f7;border-radius:999px;margin-top:10px;overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:${pct>=100?'var(--red)':pct>=80?'#f59e0b':'var(--teal)'};border-radius:999px"></i></div>`:''}
+     <div class="prodrow"><small style="color:var(--mut)">${c.limit?(c.credit>=c.limit?'limit ကျော်နေပြီ':'ထပ်ယူလို့ရတာ '+fmt(c.limit-c.credit)):'အကန့်အသတ်မရှိ'}</small>
+     <span>${c.credit>0?`<button class="minibtn" onclick="payCredit(${c.id})">ဆပ်မည်</button>`:''}
+     <button class="minibtn" onclick="setLimit(${c.id})">Limit</button></span></div></div>`}).join('')||'<div class="empty">Customer မရှိသေးပါ</div>';
+  const pq=(document.getElementById('prodSearch').value||'').trim();
+  document.getElementById('prodList').innerHTML=db.products.filter(p=>p.name.includes(pq)).map(p=>
+    `<div class="prodcard"><b>${p.name}</b><small>လက်လီ ${fmt(p.price)}${p.wsPrice?' · လက်ကား '+fmt(p.wsPrice):''} · အရင်း ${fmt(p.cost)}</small>
+     <div class="prodrow"><span><span class="${p.stock<=0?'tag3':p.stock<=10?'tag2':'tag'}">လက်ကျန် ${p.stock}${p.stock>0&&p.stock<=10?' · နည်း':''}</span> ${expiryTag(p)}</span>
+     <span class="dots" onclick="toggleMenu(${p.id})">•••</span></div></div>
+     ${menuId===p.id?`<div class="pmenu">
+       <div onclick="showBarcode(${p.id})">Barcode label ထုတ်မည်</div>
+       <div onclick="editProduct(${p.id})">ပစ္စည်း ပြင်မည်</div>
+       <div onclick="goStockAdjust(${p.id})">Stock စစ်ဆေးပြင်မည်</div>
+       <div onclick="deleteProduct(${p.id})">ပစ္စည်း ဖျက်မည်</div>
+     </div>`:''}`).join('')||'<div class="empty">ပစ္စည်း မတွေ့ပါ</div>';
+  renderClosing();
+  const opts=db.products.map(p=>`<option value="${p.id}">${p.name} (လက်ကျန် ${p.stock})</option>`).join('');
+  const si=document.getElementById('siProduct'),adj=document.getElementById('adjProduct');
+  const siCur=si.value,adjCur=adj.value;
+  si.innerHTML=opts;adj.innerHTML=opts;
+  if(siCur)si.value=siCur;if(adjCur)adj.value=adjCur;
+  adjShow();
+  const typeTag={'ဝင်':'tag','ရောင်း':'tag3','ကြွေးရောင်း':'tag2','ပြင်':'tag2','အော်ဒါ':'tag3'};
+  document.getElementById('stockLogList').innerHTML=db.stockLog.slice().reverse().slice(0,60).map(l=>
+    `<div class="item"><span><b>${l.product}</b><small>${l.day} ${l.time}${l.note?' · '+l.note:''}</small></span>
+     <span class="${typeTag[l.type]||'tag'}">${l.type}</span>
+     <b style="color:${l.change>=0?'var(--teald)':'var(--red)'};white-space:nowrap">${l.change>=0?'+':''}${l.change} → ${l.after}</b></div>`).join('')||'<div class="empty">မှတ်တမ်း မရှိသေးပါ</div>';
+}
+function cartTotals(){
+  let sub=0;Object.keys(cart).forEach(id=>{const p=db.products.find(x=>x.id==id);sub+=prodPrice(p)*cart[id]});
+  const disc=Math.min(100,Math.max(0,+document.getElementById('discount').value||0));
+  return{sub,disc,total:Math.round(sub*(1-disc/100))};
+}
+function renderCart(){
+  const ids=Object.keys(cart),box=document.getElementById('cartItems');
+  if(!ids.length){box.innerHTML='<div class="empty">ပစ္စည်း နှိပ်ပြီး ထည့်ပါ</div>';document.getElementById('cartTotal').textContent='0 ကျပ်';return}
+  box.innerHTML=ids.map(id=>{const p=db.products.find(x=>x.id==id),q=cart[id];
+    return `<div class="item"><span><b>${p.name}</b><small>${fmt(prodPrice(p))} × ${q}</small></span>
+    <span class="qty"><button onclick="chg(${id},-1)">−</button><b>${q}</b><button onclick="chg(${id},1)">＋</button></span></div>`}).join('');
+  document.getElementById('cartTotal').textContent=fmt(cartTotals().total)+' ကျပ်';
+  const cb=document.getElementById('cartBarText');
+  if(cb)cb.textContent=Object.keys(cart).length+' မျိုး · '+fmt(cartTotals().total)+' ကျပ်';
+}
+function addCart(id){const p=db.products.find(x=>x.id===id);if(p.stock<=(cart[id]||0)){toast('Stock မလုံလောက်ပါ');return}cart[id]=(cart[id]||0)+1;render()}
+function chg(id,d){cart[id]=(cart[id]||0)+d;if(cart[id]<=0)delete cart[id];const p=db.products.find(x=>x.id==id);if(cart[id]>p.stock)cart[id]=p.stock;render()}
+function toggleSplit(){
+  const b=document.getElementById('splitBox');
+  b.style.display=b.style.display==='none'?'block':'none';
+  if(b.style.display==='block')renderSplit();
+}
+function splitVals(){
+  return {cash:+document.getElementById('spCash').value||0,kpay:+document.getElementById('spKpay').value||0,
+          wave:+document.getElementById('spWave').value||0,credit:+document.getElementById('spCredit').value||0};
+}
+function renderSplit(){
+  const{total}=cartTotals(),v=splitVals();
+  const remain=total-(v.cash+v.kpay+v.wave+v.credit);
+  document.getElementById('splitRemain').innerHTML=
+   `<div style="background:${remain===0?'#e9f9f6':'#fef6e0'};border:1.5px solid ${remain===0?'var(--teal)':'#f2d38a'};border-radius:14px;padding:12px;font-size:14.5px;margin-bottom:11px;display:flex;justify-content:space-between"><span>ကျန်သေးတာ</span><b>${fmt(remain)} ကျပ်${remain===0?' ✓':''}</b></div>`;
+}
+function checkoutSplit(){
+  const{total}=cartTotals(),v=splitVals();
+  if(v.cash+v.kpay+v.wave+v.credit!==total){toast('စုစုပေါင်း မကိုက်သေးဘူး');return}
+  if(v.credit>0&&!document.getElementById('selCustomer').value){toast('ကြွေးပါလို့ Customer ရွေးပါ');return}
+  checkout(false,v);
+  ['spCash','spKpay','spWave','spCredit'].forEach(i=>document.getElementById(i).value=0);
+}
+function checkout(credit,split){
+  const ids=Object.keys(cart);if(!ids.length){toast('ပစ္စည်း အရင် ရွေးပါ');return}
+  const cid=document.getElementById('selCustomer').value;
+  if(credit&&!cid){toast('အကြွေးအတွက် Customer ရွေးပါ');return}
+  const creditCheck=split?split.credit:credit?cartTotals().total:0;
+  if(creditCheck>0&&cid){
+    const c=db.customers.find(x=>x.id==cid);
+    if(c&&c.limit&&(c.credit||0)+creditCheck>c.limit){
+      if(!confirm('⚠️ '+c.name+' ကြွေး '+fmt(c.credit||0)+' ရှိပြီးသား\nLimit '+fmt(c.limit)+' · ဒီအရောင်း '+fmt(creditCheck)+' ထပ်ရင် '+fmt((c.credit||0)+creditCheck)+' ဖြစ်ပြီး limit ကျော်မယ်\n\nဒါပေမဲ့ ကြွေးတင်မလား?'))return;
+    }
+  }
+  const over=ids.map(id=>db.products.find(x=>x.id==id)).filter(p=>p&&cart[p.id]>p.stock);
+  if(over.length&&!confirm('⚠️ Stock မလုံလောက်ဘူး: '+over.map(p=>p.name+' (ကျန် '+p.stock+')').join(', ')+'\nဒါပေမဲ့ ရောင်းမလား?'))return;
+  const{sub,disc,total}=cartTotals();
+  let costTotal=0;const items=[];
+  ids.forEach(id=>{const p=db.products.find(x=>x.id==id),q=cart[id];p.stock-=q;logStock(p,-q,credit?'ကြွေးရောင်း':'ရောင်း','');costTotal+=p.cost*q;items.push({name:p.name,qty:q,price:prodPrice(p)})});
+  const now=new Date();
+  const sale={id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items,subtotal:sub,discount:disc,total,profit:total-costTotal,pay:split?'ရော':credit?'ကြွေး':payMethod,split:split||null,cust:cid||null};
+  db.sales.push(sale);
+  const creditAmt=split?split.credit:credit?total:0;
+  if(creditAmt>0){const c=db.customers.find(x=>x.id==cid);if(c)c.credit=(c.credit||0)+creditAmt}
+  cart={};document.getElementById('discount').value=0;document.getElementById('splitBox').style.display='none';save();render();
+  toast(credit?'ကြွေးတင်ပြီးပြီ · '+fmt(total)+' ကျပ်':'ရောင်းပြီးပြီ · '+fmt(total)+' ကျပ် ✓');
+  showReceipt(sale);
+}
+function toggleDeposit(i){db.orders[i].deposit=!db.orders[i].deposit;save();render();toast(db.orders[i].deposit?'စရံ ရပြီးအဖြစ် မှတ်ထားပြီ ✓':'စရံစောင့် ပြန်ထားပြီ')}
+function setLimit(id){
+  const c=db.customers.find(x=>x.id===id);
+  const v=prompt(c.name+' ကြွေး limit (ဖျက်ချင်ရင် 0)',c.limit||'');
+  if(v===null)return;
+  c.limit=+v>0?+v:null;save();render();toast('Limit သိမ်းပြီးပြီ ✓');
+}
+function addCustomer(){
+  const n=document.getElementById('cName').value.trim();if(!n){toast('နာမည် ထည့်ပါ');return}
+  db.customers.push({id:Date.now(),name:n,phone:document.getElementById('cPhone').value.trim(),credit:0,limit:+document.getElementById('cLimit').value||null});
+  document.getElementById('cName').value='';document.getElementById('cPhone').value='';document.getElementById('cLimit').value='';
+  save();render();toast('Customer ထည့်ပြီးပြီ ✓');
+}
+function payCredit(id){
+  const c=db.customers.find(x=>x.id===id);
+  const a=+prompt(c.name+' ဆပ်မည့်ပမာဏ (ကျန် '+fmt(c.credit)+' ကျပ်)');
+  if(!a||a<=0)return;
+  const t=prompt('ဘယ်လိုဆပ်တာလဲ? 1=ငွေသား 2=KPay 3=WavePay','1');
+  const pay=t==='2'?'KPay':t==='3'?'WavePay':'ငွေသား';
+  c.credit=Math.max(0,c.credit-a);
+  db.repayments.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),name:c.name,amount:a,pay});
+  save();render();toast('ဆပ်ပြီးပြီ ('+pay+') · ကျန် '+fmt(c.credit)+' ကျပ်');
+}
+function expiryTag(p){
+  if(!p.expiry)return '';
+  const days=Math.ceil((new Date(p.expiry)-new Date(todayKey()))/86400000);
+  if(days<0)return `<span class="tag3">သက်တမ်းကုန်ပြီ</span>`;
+  if(days===0)return `<span class="tag3">ဒီနေ့ ကုန်မယ်</span>`;
+  if(days===1)return `<span class="tag3">မနက်ဖြန် ကုန်မယ်</span>`;
+  if(days<=7)return `<span class="tag2">${days} ရက်ကျန်</span>`;
+  return `<span class="tag">${days} ရက်ကျန်</span>`;
+}
+function toggleMenu(id){menuId=menuId===id?null:id;render()}
+function goStockAdjust(id){menuId=null;go('stock');document.getElementById('adjProduct').value=id;adjShow()}
+function openProdForm(){
+  cancelEdit();
+  document.getElementById('prodFormLbl').textContent='NEW PRODUCT';
+  document.getElementById('prodFormTitle').textContent='ပစ္စည်းအသစ်';
+  document.getElementById('prodSaveBtn').textContent='ထည့်မည်';
+  go('prodform');
+}
+function saveProduct(){
+  const name=document.getElementById('npName').value.trim();
+  const price=+document.getElementById('npPrice').value;
+  if(!name||!price||price<0){toast('နာမည်နဲ့ ရောင်းဈေး မှန်မှန် ထည့်ပါ');return}
+  if(db.products.some(p=>p.name===name&&p.id!==editId)){toast('ဒီနာမည်နဲ့ ပစ္စည်း ရှိပြီးသား');return}
+  const data={name,price,cost:+document.getElementById('npCost').value||0,stock:+document.getElementById('npStock').value||0,barcode:document.getElementById('npBarcode').value.trim(),expiry:document.getElementById('npExpiry').value||null,wsPrice:+document.getElementById('npWsPrice').value||null};
+  if(editId){Object.assign(db.products.find(p=>p.id===editId),data);toast('ပြင်ပြီးပြီ ✓')}
+  else{db.products.push({id:Date.now(),...data});toast('ပစ္စည်း ထည့်ပြီးပြီ ✓')}
+  cancelEdit();save();go('products');
+}
+function editProduct(id){
+  const p=db.products.find(x=>x.id===id);editId=id;
+  document.getElementById('npName').value=p.name;
+  document.getElementById('npPrice').value=p.price;
+  document.getElementById('npCost').value=p.cost;
+  document.getElementById('npStock').value=p.stock;
+  document.getElementById('npBarcode').value=p.barcode||'';
+  document.getElementById('npExpiry').value=p.expiry||'';
+  document.getElementById('npWsPrice').value=p.wsPrice||'';
+  menuId=null;
+  document.getElementById('prodFormLbl').textContent='EDIT PRODUCT';
+  document.getElementById('prodFormTitle').textContent=p.name;
+  document.getElementById('prodSaveBtn').textContent='ပြင်ပြီး သိမ်းမည်';
+  go('prodform');
+}
+function cancelEdit(){
+  editId=null;
+  ['npName','npPrice','npCost','npStock','npBarcode'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('prodFormTitle').textContent='ပစ္စည်းအသစ်';
+  document.getElementById('prodSaveBtn').textContent='ထည့်မည်';
+}
+function deleteProduct(id){
+  const p=db.products.find(x=>x.id===id);
+  if(!confirm(p.name+' ကို ဖျက်မှာ သေချာလား?'))return;
+  db.products=db.products.filter(x=>x.id!==id);delete cart[id];
+  save();render();toast('ဖျက်ပြီးပြီ');
+}
+let orderCart={},pasteItems=[],orderSource='TikTok',payAll=false,depositMode='none';
+function setDepositMode(m){
+  depositMode=m;payAll=(m==='full');
+  document.querySelectorAll('#depToggle span').forEach(el=>el.classList.toggle('on',el.dataset.d===m));
+  document.getElementById('depFields').style.display=m==='part'?'grid':'none';
+  if(m==='none')document.getElementById('oDeposit').value=0;
+  if(m==='part'&&!(+document.getElementById('oDeposit').value))document.getElementById('oDeposit').value=5000;
+  renderOrderTotal();
+}
+function setSource(el){orderSource=el.dataset.s;document.querySelectorAll('#srcRow span').forEach(x=>x.classList.toggle('on',x===el))}
+function openOrderForm(){
+  orderCart={};pasteItems=[];payAll=false;
+  ['oName','oPhone','oAddress'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('oDeli').value=0;document.getElementById('oDeposit').value=0;setDepositMode('none');
+  go('orderform');renderOrderGrid();renderPasteItems();renderOrderTotal();
+}
+function renderOrderGrid(){
+  const g=document.getElementById('orderGrid');if(!g)return;
+  g.innerHTML=db.products.map(p=>
+    `<div class="prod ${p.stock<=0?'out':''} ${orderCart[p.id]?'sel':''}" onclick="addOrderCart(${p.id})">${orderCart[p.id]?`<span class="check">✓</span><span class="badge">${orderCart[p.id]}</span>`:''}${p.name}<b>${fmt(prodPrice(p))}</b><small>လက်ကျန် ${p.stock} ခု</small></div>`).join('');
+}
+function addOrderCart(id){
+  const p=db.products.find(x=>x.id===id);
+  if(p.stock<=0){toast('Stock ကုန်နေပြီ');return}
+  orderCart[id]=(orderCart[id]||0)+1;
+  if(orderCart[id]>p.stock)orderCart[id]=p.stock;
+  renderOrderGrid();renderOrderTotal();
+}
+function renderPasteItems(){
+  document.getElementById('pasteItemsBox').innerHTML=pasteItems.length?
+   '<label>စာထဲက ပစ္စည်းများ</label>'+pasteItems.map((i,idx)=>
+    `<div class="item"><span><b>${i.name}</b> ×${i.qty}${i.productId?'':' <small>(POS ပစ္စည်းနဲ့ မချိတ်ထား)</small>'}</span><b>${fmt(i.price*i.qty)}</b><button class="minibtn danger" onclick="pasteItems.splice(${idx},1);renderPasteItems();renderOrderTotal()">ဖျက်</button></div>`).join(''):'';
+}
+function orderItemsTotal(){
+  let t=0;
+  Object.keys(orderCart).forEach(id=>{const p=db.products.find(x=>x.id==id);t+=prodPrice(p)*orderCart[id]});
+  pasteItems.forEach(i=>t+=i.price*i.qty);
+  return t;
+}
+function renderOrderTotal(){
+  const total=orderItemsTotal()+(+document.getElementById('oDeli').value||0);
+  if(payAll)document.getElementById('oDeposit').value=total;
+  const dep=+document.getElementById('oDeposit').value||0;
+  document.getElementById('oTotal').textContent=fmt(total)+' ကျပ်';
+  document.getElementById('oBalance').textContent=fmt(total-dep)+' ကျပ်';
+}
+function parsePaste(){
+  const text=document.getElementById('pasteText').value.trim();
+  if(!text){toast('စာ အရင် ကပ်ထည့်ပါ');return}
+  openOrderForm();
+  const lines=text.split('\n').map(l=>l.trim()).filter(Boolean);
+  let name='',phone='',address=[],deli=0,deposit=0;pasteItems=[];
+  lines.forEach(line=>{
+    const ph=line.match(/09\d{7,10}/);
+    if(ph&&!phone&&line.replace(/[^\d]/g,'').length<=11){phone=ph[0];return}
+    if(/deli|ပို့ခ/i.test(line)){const n=line.match(/[\d,]+/g);if(n)deli=+n[n.length-1].replace(/,/g,'');return}
+    if(line.includes('စရံ')){const n=line.match(/[\d,]+/);if(n)deposit=+n[0].replace(/,/g,'');return}
+    if(line.includes('အကုန်ရှင်း')){payAll=true;return}
+    const m=line.match(/^(.+?)[\-–]\s*(\d+)\s*(kg|ထုပ်|ဗူး)?\s*=\s*([\d,]+)/i)||line.match(/^(.+?)\s*=\s*([\d,]+)$/);
+    if(m){
+      const iname=m[1].trim(),qty=(m[4]!==undefined)?+m[2]:1,price=+(m[4]||m[2]).replace(/,/g,'');
+      const clean=iname.replace(/ဗူးသေး|ဗူးကြီး|ထုပ်/g,'');
+      const prod=db.products.find(p=>iname.includes(p.name)||p.name.includes(clean));
+      pasteItems.push({name:iname,qty,price:qty>0?Math.round(price/qty):price,productId:prod?prod.id:null});
+      return;
+    }
+    if(!name){name=line;return}
+    address.push(line);
+  });
+  document.getElementById('oName').value=name;
+  document.getElementById('oPhone').value=phone;
+  document.getElementById('oAddress').value=address.join(', ');
+  document.getElementById('oDeli').value=deli;
+  document.getElementById('oDeposit').value=deposit;setDepositMode(payAll?'full':deposit>0?'part':'none');if(deposit>0)document.getElementById('oDeposit').value=deposit;
+  renderOrderGrid();renderPasteItems();renderOrderTotal();
+  toast('ခွဲပြီးပြီ — စစ်ပြီး သိမ်းပါ ✓');
+}
+function saveOrder(){
+  const items=[];
+  Object.keys(orderCart).forEach(id=>{const p=db.products.find(x=>x.id==id);items.push({name:p.name,qty:orderCart[id],price:prodPrice(p),productId:p.id})});
+  pasteItems.forEach(i=>items.push(i));
+  if(!items.length){toast('ပစ္စည်း အရင် ရွေးပါ');return}
+  const deli=+document.getElementById('oDeli').value||0;
+  const deposit=+document.getElementById('oDeposit').value||0;
+  const total=items.reduce((a,i)=>a+i.price*i.qty,0)+deli;
+  const oname=document.getElementById('oName').value.trim();
+  items.forEach(i=>{
+    if(i.productId){const p=db.products.find(x=>x.id===i.productId);if(p){p.stock-=i.qty;logStock(p,-i.qty,'အော်ဒါ',oname||orderSource)}}
+  });
+  db.onlineOrders.push({id:Date.now(),day:todayKey(),source:orderSource,
+    name:oname,phone:document.getElementById('oPhone').value.trim(),
+    address:document.getElementById('oAddress').value.trim(),items,deli,deposit,depMethod:deposit>0?document.getElementById('oDepMethod').value:'',total,status:'စောင့်',ts:Date.now()});
+  orderCart={};pasteItems=[];payAll=false;
+  save();go('orders');toast('အော်ဒါ သိမ်းပြီးပြီ · Stock လျှော့ပြီ ✓');
+}
+function orderStatus(id,status){
+  const o=db.onlineOrders.find(x=>x.id===id);if(!o)return;
+  if(status==='ငြင်း'){
+    if(!confirm('COD ငြင်းတာ သေချာလား? Stock ပြန်တိုးမယ်'+(o.deposit>0?'\n⚠️ စရံ '+fmt(o.deposit)+' ကျပ် ပြန်ပေးရန် မမေ့ပါနဲ့':'')))return;
+    o.items.forEach(i=>{if(i.productId){const p=db.products.find(x=>x.id===i.productId);if(p){p.stock+=i.qty;logStock(p,i.qty,'ပြင်','COD ငြင်း — stock ပြန်ဝင်')}}});
+  }
+  o.status=status;save();render();toast(status==='ပို့ပြီး'?'ပို့ပြီး မှတ်ပြီ ✓':'ငြင်းတာ မှတ်ပြီ · Stock ပြန်တိုးပြီ');
+}
+function lastCloseTs(){return db.closings.length?db.closings[db.closings.length-1].ts:0}
+function closeTotals(){
+  const from=lastCloseTs();
+  const t={cash:0,kpay:0,wave:0,credit:0,repayCash:0,repayOther:0,count:0};
+  (db.onlineOrders||[]).forEach(o=>{
+    if((o.ts||0)<=from||!(o.deposit>0))return;
+    if(o.depMethod==='KPay')t.kpay+=o.deposit;
+    else if(o.depMethod==='WavePay')t.wave+=o.deposit;
+    else t.cash+=o.deposit;
+  });
+  db.sales.forEach(x=>{
+    if((x.ts||0)<=from)return;
+    t.count++;
+    if(x.pay==='ရော'&&x.split){t.cash+=x.split.cash;t.kpay+=x.split.kpay;t.wave+=x.split.wave;t.credit+=x.split.credit}
+    else if(x.pay==='ငွေသား')t.cash+=x.total;
+    else if(x.pay==='KPay')t.kpay+=x.total;
+    else if(x.pay==='WavePay')t.wave+=x.total;
+    else if(x.pay==='ကြွေး')t.credit+=x.total;
+  });
+  db.repayments.forEach(r=>{
+    if(r.ts<=from)return;
+    if(r.pay==='ငွေသား')t.repayCash+=r.amount;else t.repayOther+=r.amount;
+  });
+  t.expected=t.cash+t.repayCash;
+  return t;
+}
+function renderClosing(){
+  const el=document.getElementById('closeSummary');if(!el)return;
+  const from=lastCloseTs(),t=closeTotals();
+  document.getElementById('closePeriod').textContent=from?
+    'နောက်ဆုံးပိတ်ချိန် '+new Date(from).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+' ကနေ အခုအထိ · အရောင်း '+t.count+' ခု':
+    'အခုအထိ အရောင်း '+t.count+' ခု (ပထမဆုံး ပိတ်တာ)';
+  el.innerHTML=
+   `<div class="totalrow"><span>ငွေသား အရောင်း</span><b>${fmt(t.cash)}</b></div>
+    <div class="totalrow"><span>KPay အရောင်း</span><b>${fmt(t.kpay)}</b></div>
+    <div class="totalrow"><span>WavePay အရောင်း</span><b>${fmt(t.wave)}</b></div>
+    <div class="totalrow"><span>ကြွေးရောင်း (ငွေမဝင်)</span><b>${fmt(t.credit)}</b></div>
+    <div class="totalrow"><span>အကြွေး ပြန်ဆပ်ရတာ (ငွေသား)</span><b style="color:var(--teald)">+${fmt(t.repayCash)}</b></div>
+    ${t.repayOther?`<div class="totalrow"><span>အကြွေး ပြန်ဆပ်ရတာ (KPay/Wave)</span><b>+${fmt(t.repayOther)}</b></div>`:''}
+    <div class="totalrow" style="font-size:17px;border-top:2px solid var(--line);padding-top:12px"><span><b>ငွေသားအိတ်ထဲ ရှိရမယ့်ငွေ</b></span><b>${fmt(t.expected)} ကျပ်</b></div>`;
+  renderCloseDiff();
+  document.getElementById('closingList').innerHTML=db.closings.slice().reverse().map(c=>
+   `<div class="item"><span><b>${c.day} ${c.time}</b><small>အရောင်း ${c.count} ခု · ရှိရမှာ ${fmt(c.expected)} · ရေတွက် ${fmt(c.counted)}</small></span>
+    <b style="color:${c.diff===0?'var(--teald)':'var(--red)'}">${c.diff===0?'ကိုက်တယ် ✓':(c.diff>0?'+':'')+fmt(c.diff)}</b></div>`).join('')||'<div class="empty">ပိတ်မှတ်တမ်း မရှိသေးပါ</div>';
+}
+function renderCloseDiff(){
+  const v=document.getElementById('closeCounted').value;
+  const box=document.getElementById('closeDiff');
+  if(v===''){box.innerHTML='';return}
+  const diff=+v-closeTotals().expected;
+  box.innerHTML=`<div style="background:${diff===0?'#e9f9f6':'#fef6e0'};border:1.5px solid ${diff===0?'var(--teal)':'#f2d38a'};border-radius:14px;padding:13px;font-size:14.5px;margin-bottom:12px">ကွာဟချက် <b style="color:${diff===0?'var(--teald)':'var(--red)'}">${diff===0?'မရှိဘူး — ကိုက်တယ် ✓':(diff>0?'+':'')+fmt(diff)+' ကျပ်'}</b>${diff!==0?' — မှတ်တမ်းထဲ ကျန်မယ်':''}</div>`;
+}
+function closeDay(){
+  const v=document.getElementById('closeCounted').value;
+  if(v===''){toast('လက်တွေ့ ရေတွက်တာ ထည့်ပါ');return}
+  const t=closeTotals(),now=new Date();
+  if(!confirm('နေ့ပိတ်မှာ သေချာလား? ပိတ်ပြီးရင် ဒီစာရင်း ပြင်လို့မရဘူး'))return;
+  db.closings.push({ts:Date.now(),day:todayKey(),time:now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),
+    count:t.count,cash:t.cash,kpay:t.kpay,wave:t.wave,credit:t.credit,repayCash:t.repayCash,
+    expected:t.expected,counted:+v,diff:+v-t.expected});
+  document.getElementById('closeCounted').value='';
+  save();render();toast('နေ့ပိတ်ပြီးပြီ ✓');
+}
+let importRows=[];
+function readImportFile(input){
+  const f=input.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{document.getElementById('importText').value=r.result;parseImport()};
+  r.readAsText(f);
+}
+function parseImport(){
+  const text=document.getElementById('importText').value.trim();
+  if(!text){toast('စာ အရင် ကပ်ထည့်ပါ');return}
+  importRows=[];
+  text.split('\n').forEach(line=>{
+    const cols=line.split(line.includes('\t')?'\t':',').map(c=>c.trim().replace(/^"|"$/g,''));
+    if(cols.length<2)return;
+    const price=+cols[1].replace(/[^\d.]/g,'');
+    if(!cols[0]||!price)return;
+    importRows.push({name:cols[0],price,
+      wsPrice:cols[2]?+cols[2].replace(/[^\d.]/g,'')||null:null,
+      cost:cols[3]?+cols[3].replace(/[^\d.]/g,'')||0:0,
+      stock:cols[4]?+cols[4].replace(/[^\d.]/g,'')||0:0});
+  });
+  if(!importRows.length){toast('ဖတ်လို့ရတဲ့ စာကြောင်း မတွေ့ပါ');return}
+  const existing=importRows.filter(r=>db.products.some(p=>p.name===r.name)).length;
+  document.getElementById('importPreview').innerHTML=
+   `<div style="background:#e9f9f6;border:1.5px solid var(--teal);border-radius:14px;padding:12px;font-size:14px;margin-bottom:11px">ပစ္စည်း <b>${importRows.length} မျိုး</b> တွေ့တယ် — အသစ် ${importRows.length-existing}၊ ရှိပြီးသား ${existing} (ဈေး/stock ပြင်ပေးမယ်)</div>
+    <div class="panel" style="padding:6px 15px">${importRows.slice(0,30).map(r=>
+     `<div class="item"><span><b>${r.name}</b><small>လက်လီ ${fmt(r.price)}${r.wsPrice?' · လက်ကား '+fmt(r.wsPrice):''}</small></span><b>Stock ${r.stock}</b></div>`).join('')}
+     ${importRows.length>30?`<div class="empty">နောက်ထပ် ${importRows.length-30} မျိုး...</div>`:''}</div>
+    <button class="btn teal" onclick="applyImport()">${importRows.length} မျိုး ထည့်မည် ✓</button>`;
+}
+function applyImport(){
+  let added=0,updated=0;
+  importRows.forEach(r=>{
+    const p=db.products.find(x=>x.name===r.name);
+    if(p){p.price=r.price;if(r.wsPrice)p.wsPrice=r.wsPrice;if(r.cost)p.cost=r.cost;p.stock=r.stock;updated++}
+    else{db.products.push({id:Date.now()+Math.random(),barcode:'',expiry:null,...r});added++}
+  });
+  importRows=[];document.getElementById('importText').value='';document.getElementById('importPreview').innerHTML='';
+  save();go('products');toast('ထည့်ပြီးပြီ — အသစ် '+added+'၊ ပြင် '+updated+' ✓');
+}
+function stockIn(){
+  const p=db.products.find(x=>x.id==document.getElementById('siProduct').value);
+  const qty=+document.getElementById('siQty').value;
+  if(!p||!qty||qty<=0){toast('ပစ္စည်းနဲ့ အရေအတွက် ထည့်ပါ');return}
+  const cost=+document.getElementById('siCost').value;
+  const supplier=document.getElementById('siSupplier').value.trim();
+  p.stock+=qty;
+  if(cost>0)p.cost=cost;
+  const exp=document.getElementById('siExpiry').value;if(exp)p.expiry=exp;
+  logStock(p,qty,'ဝင်',supplier);
+  document.getElementById('siExpiry').value='';document.getElementById('siQty').value='';document.getElementById('siCost').value='';document.getElementById('siSupplier').value='';
+  save();render();toast('Stock ထည့်ပြီးပြီ · လက်ကျန် '+p.stock+' ခု ✓');
+}
+function adjShow(){
+  const p=db.products.find(x=>x.id==document.getElementById('adjProduct').value);
+  document.getElementById('adjCurrent').value=p?p.stock:'';
+}
+function adjustStock(){
+  const p=db.products.find(x=>x.id==document.getElementById('adjProduct').value);
+  const nw=document.getElementById('adjNew').value;
+  const reason=document.getElementById('adjReason').value.trim();
+  if(!p||nw===''||+nw<0){toast('တကယ့် လက်ကျန် ထည့်ပါ');return}
+  if(!reason){toast('အကြောင်းရင်း ရေးပါ');return}
+  const diff=+nw-p.stock;
+  if(diff===0){toast('လက်ကျန် ကိုက်နေပြီးသားပါ');return}
+  p.stock=+nw;
+  logStock(p,diff,'ပြင်',reason);
+  document.getElementById('adjNew').value='';document.getElementById('adjReason').value='';
+  save();render();toast('ပြင်ပြီးပြီ · မှတ်တမ်းကျန်ပြီ ✓');
+}
+function exportSalesCSV(){
+  const csv='Date,Time,Items,Subtotal,Discount%,Total,Profit,Payment\n'+db.sales.map(s=>
+    [s.day,s.time,'"'+s.items.map(i=>i.name+' x'+i.qty).join('; ')+'"',s.subtotal||s.total,s.discount||0,s.total,s.profit,s.pay].join(',')).join('\n');
+  download(new Blob(['\ufeff'+csv],{type:'text/csv'}),'buildmm-sales.csv');
+}
+function backup(){download(new Blob([JSON.stringify(db)],{type:'application/json'}),'buildmm-pos-backup.json')}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+function restore(e){
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{try{db=JSON.parse(r.result);save();render();toast('Restore ပြီးပြီ ✓')}catch(_){toast('File မှားနေတယ်')}};
+  r.readAsText(f);
+}
+render();
