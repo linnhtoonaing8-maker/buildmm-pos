@@ -18,6 +18,9 @@ if(!db.stockLog)db.stockLog=[];
 if(!db.onlineOrders)db.onlineOrders=[];
 if(!db.closings)db.closings=[];
 if(!db.repayments)db.repayments=[];
+if(!db.staff)db.staff=[];
+let currentStaff=sessionStorage.getItem('posStaff')||'ဆိုင်ရှင်';
+function isOwner(){return currentStaff==='ဆိုင်ရှင်'}
 if(!db.settings)db.settings={shopName:db.shopName||'Zuu ဆိုင်',owner:'',phone:'',address:'',footer:'ကျေးဇူးတင်ပါတယ်'};
 function logStock(p,change,type,note){
   const now=new Date();
@@ -190,7 +193,8 @@ function render(){
   const ts=paidToday(),sum=ts.reduce((a,s)=>a+s.total,0),prof=ts.reduce((a,s)=>a+s.profit,0);
   document.getElementById('kSales').textContent='MMK '+fmt(sum);
   document.getElementById('kSalesSub').textContent='အရောင်း '+ts.length+' ခု ပြီးစီး';
-  document.getElementById('kProfit').textContent=fmt(prof);
+  document.getElementById('kProfit').textContent=isOwner()?fmt(prof):'•••';
+  if(db.settings&&db.settings.staff)db.staff=db.settings.staff;const sl=document.getElementById('staffList');if(sl)sl.innerHTML=(db.staff||[]).map((x,i)=>`<div class="item"><span><b>${x.name}</b><small>Staff · PIN ••••</small></span>${isOwner()?`<button class="minibtn danger" onclick="delStaff(${i})">ဖျက်</button>`:''}</div>`).join('')||'<div class="empty">Staff မရှိသေးပါ — အခု သုံးနေသူ: '+currentStaff+'</div>';
   document.getElementById('kLow').textContent=db.products.filter(p=>p.stock<=10).length;
   document.getElementById('kCredit').textContent=fmt(db.customers.reduce((a,c)=>a+(c.credit||0),0))+' ကျပ်';
   document.getElementById('orderBadge').textContent=db.orders.filter(o=>!o.deposit).length;
@@ -246,7 +250,7 @@ function render(){
      <button class="minibtn" onclick="setLimit(${c.id})">Limit</button></span></div></div>`}).join('')||'<div class="empty">Customer မရှိသေးပါ</div>';
   const pq=(document.getElementById('prodSearch').value||'').trim();
   document.getElementById('prodList').innerHTML=db.products.filter(p=>p.name.includes(pq)).map(p=>
-    `<div class="prodcard"><b>${p.name}</b><small>လက်လီ ${fmt(p.price)}${p.wsPrice?' · လက်ကား '+fmt(p.wsPrice):''} · အရင်း ${fmt(p.cost)}</small>
+    `<div class="prodcard"><b>${p.name}</b><small>လက်လီ ${fmt(p.price)}${p.wsPrice?' · လက်ကား '+fmt(p.wsPrice):''} ${isOwner()?' · အရင်း '+fmt(p.cost):''}</small>
      <div class="prodrow"><span><span class="${p.stock<=0?'tag3':p.stock<=10?'tag2':'tag'}">လက်ကျန် ${p.stock}${p.stock>0&&p.stock<=10?' · နည်း':''}</span> ${expiryTag(p)}</span>
      <span class="dots" onclick="toggleMenu(${p.id})">•••</span></div></div>
      ${menuId===p.id?`<div class="pmenu">
@@ -324,7 +328,7 @@ function checkout(credit,split){
   let costTotal=0;const items=[];
   ids.forEach(id=>{const p=db.products.find(x=>x.id==id),q=cart[id];p.stock-=q;logStock(p,-q,credit?'ကြွေးရောင်း':'ရောင်း','');costTotal+=p.cost*q;items.push({name:p.name,qty:q,price:prodPrice(p),productId:p.id,cost:p.cost})});
   const now=new Date();
-  const sale={id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items,subtotal:sub,discount:disc,total,profit:total-costTotal,pay:split?'ရော':credit?'ကြွေး':payMethod,split:split||null,cust:cid||null};
+  const sale={id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items,subtotal:sub,discount:disc,total,profit:total-costTotal,pay:split?'ရော':credit?'ကြွေး':payMethod,split:split||null,cust:cid||null,staff:currentStaff};
   db.sales.push(sale);
   const creditAmt=split?split.credit:credit?total:0;
   if(creditAmt>0){const c=db.customers.find(x=>x.id==cid);if(c)c.credit=(c.credit||0)+creditAmt}
@@ -690,4 +694,22 @@ function confirmReturn(){
  db.sales.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items,subtotal:-gross,discount:s.discount||0,total:-refund,profit:-(refund-costBack),pay:s.pay,split,cust:s.cust||null,isReturn:true,returnOf:s.id});
  closeSheet();save();render();
  toast('ပြန်အမ်းပြီးပြီ · '+fmt(refund)+' ကျပ်'+(creditBack>0?' (ကြွေး လျော့ပြီး)':' ပြန်ပေးပါ'));
+}
+
+function addStaff(){
+ if(!isOwner()){toast('ဆိုင်ရှင်ပဲ ထည့်လို့ရတယ်');return}
+ const n=document.getElementById('stName').value.trim(),pin=document.getElementById('stPin').value.trim();
+ if(!n||pin.length!==4){toast('နာမည်နဲ့ PIN ၄ လုံး ထည့်ပါ');return}
+ if(!db.staff)db.staff=[];
+ if(db.staff.some(x=>x.pin===pin)){toast('ဒီ PIN သုံးပြီးသား — တခြား PIN ထားပါ');return}
+ db.staff.push({name:n,pin});db.settings.staff=db.staff;document.getElementById('stName').value='';document.getElementById('stPin').value='';
+ save();render();toast(n+' ထည့်ပြီးပြီ ✓');
+}
+function delStaff(i){if(!confirm(db.staff[i].name+' ကို ဖျက်မလား?'))return;db.staff.splice(i,1);db.settings.staff=db.staff;save();render()}
+function switchStaff(){
+ const pin=prompt('PIN ၄ လုံး ထည့်ပါ\n(ဆိုင်ရှင် PIN မထားရင် အလွတ်ထားပြီး OK နှိပ်ပါ)');
+ if(pin===null)return;
+ if(!pin){currentStaff='ဆိုင်ရှင်'}
+ else{const x=(db.staff||[]).find(x=>x.pin===pin.trim());if(!x){toast('PIN မှားနေတယ်');return}currentStaff=x.name}
+ sessionStorage.setItem('posStaff',currentStaff);render();toast('အခု သုံးနေသူ: '+currentStaff);
 }

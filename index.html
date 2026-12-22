@@ -261,6 +261,14 @@
     <label>ပြေစာအောက်စာသား</label><input id="setFooter" placeholder="ကျေးဇူးတင်ပါတယ်">
     <button class="btn teal" onclick="saveSettings()">သိမ်းမည် ✓</button>
   </div>
+  <div class="panel" id="staffPanel"><h3 style="margin-bottom:11px">Staff / PIN</h3>
+    <div id="staffList"></div>
+    <div class="formrow"><div><label>နာမည်</label><input id="stName" placeholder="ဥပမာ — အေးအေး"></div>
+    <div><label>PIN ၄ လုံး</label><input id="stPin" type="number" inputmode="numeric" placeholder="1234"></div></div>
+    <button class="btn teal" onclick="addStaff()">Staff ထည့်မည်</button>
+    <button class="btn2" onclick="switchStaff()">အသုံးပြုသူ ပြောင်းမည် (PIN)</button>
+    <p style="font-size:13px;color:var(--mut);line-height:1.7">Staff က အရင်းဈေး/အမြတ်/နေ့ပိတ်စာရင်း မမြင်ရ။ ဆိုင်ရှင် PIN မထားရင် ဆိုင်ရှင်က PIN မလိုဘဲ ဝင်လို့ရတယ်။</p>
+  </div>
   <div class="panel">
     <p style="font-size:14px;color:var(--mut);margin-bottom:14px">Data ကို file အဖြစ် သိမ်းထားပါ။ ဖုန်းပျောက်/ပျက်ရင် ပြန်ထည့်လို့ရတယ်။</p>
     <button class="btn teal" onclick="backup()">Backup ထုတ်ယူမည်</button>
