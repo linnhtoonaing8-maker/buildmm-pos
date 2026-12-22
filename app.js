@@ -235,7 +235,7 @@ function render(){
   const list=(fd?db.sales.filter(s=>s.day===fd):db.sales.slice().reverse());
   document.getElementById('salesList').innerHTML=list.map(s=>
     `<div class="item"><span><b>${fmt(s.total)} ကျပ်</b><small>${s.day} ${s.time} · ${s.pay} · ${s.items.map(i=>i.name+' ×'+i.qty).join(', ')}</small></span>
-     <button class="minibtn" onclick='showReceipt(${JSON.stringify(s).replace(/'/g,"&#39;")})'>ပြေစာ</button></div>`).join('')||'<div class="empty">မှတ်တမ်း မရှိပါ</div>';
+     <span>${s.isReturn?'<span class="tag3">ပြန်အမ်း</span>':`<button class="minibtn danger" onclick="openReturn('${s.id}')">↩ ပြန်အမ်း</button>`} <button class="minibtn" onclick='showReceipt(${JSON.stringify(s).replace(/'/g,"&#39;")})'>ပြေစာ</button></span></div>`).join('')||'<div class="empty">မှတ်တမ်း မရှိပါ</div>';
   document.getElementById('custList').innerHTML=db.customers.map(c=>{
     const pct=c.limit?Math.min(100,Math.round((c.credit||0)/c.limit*100)):0;
     return `<div class="prodcard"><b>${c.name}</b>
@@ -322,7 +322,7 @@ function checkout(credit,split){
   if(over.length&&!confirm('⚠️ Stock မလုံလောက်ဘူး: '+over.map(p=>p.name+' (ကျန် '+p.stock+')').join(', ')+'\nဒါပေမဲ့ ရောင်းမလား?'))return;
   const{sub,disc,total}=cartTotals();
   let costTotal=0;const items=[];
-  ids.forEach(id=>{const p=db.products.find(x=>x.id==id),q=cart[id];p.stock-=q;logStock(p,-q,credit?'ကြွေးရောင်း':'ရောင်း','');costTotal+=p.cost*q;items.push({name:p.name,qty:q,price:prodPrice(p)})});
+  ids.forEach(id=>{const p=db.products.find(x=>x.id==id),q=cart[id];p.stock-=q;logStock(p,-q,credit?'ကြွေးရောင်း':'ရောင်း','');costTotal+=p.cost*q;items.push({name:p.name,qty:q,price:prodPrice(p),productId:p.id,cost:p.cost})});
   const now=new Date();
   const sale={id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items,subtotal:sub,discount:disc,total,profit:total-costTotal,pay:split?'ရော':credit?'ကြွေး':payMethod,split:split||null,cust:cid||null};
   db.sales.push(sale);
@@ -660,3 +660,34 @@ function restore(e){
   r.readAsText(f);
 }
 render();
+
+let returnSaleId=null;
+function returnedQty(saleId,idx){return db.sales.filter(x=>x.isReturn&&x.returnOf==saleId).reduce((a,x)=>a+(x.items.filter(i=>i.srcIdx===idx).reduce((b,i)=>b+i.qty,0)),0)}
+function openReturn(id){
+ const s=db.sales.find(x=>x.id==id);if(!s)return;returnSaleId=id;
+ const rows=s.items.map((i,idx)=>{const left=i.qty-returnedQty(id,idx);
+  return `<div class="totalrow"><span>${i.name} ×${i.qty} (ပြန်အမ်းလို့ရတာ ${left})</span><input type="number" min="0" max="${left}" value="0" id="ret${idx}" style="width:70px;padding:8px;border:1px solid var(--line);border-radius:10px"></div>`}).join('');
+ openSheet(`<h3 style="margin:4px 0 12px">↩ ပစ္စည်း ပြန်အမ်း</h3>${rows}
+ <label style="display:flex;gap:8px;align-items:center;margin:14px 0;font-size:14px"><input type="checkbox" id="retRestock" checked style="width:20px;height:20px"> ပစ္စည်း ကောင်းသေးတယ် — stock ပြန်ထည့်</label>
+ <p style="font-size:13px;color:var(--mut);line-height:1.7">ငွေပြန်ပေးပုံက ရောင်းခဲ့တဲ့နည်းအတိုင်း အလိုအလျောက် — ကြွေးရောင်းဆို ကြွေးလျော့မယ်၊ ငွေသားအိတ် မထိဘူး။</p>
+ <button class="btn" onclick="confirmReturn()">ပြန်အမ်း အတည်ပြုမည်</button>`);
+}
+function confirmReturn(){
+ const s=db.sales.find(x=>x.id==returnSaleId);if(!s)return;
+ const restock=document.getElementById('retRestock').checked;
+ const items=[];let gross=0,costBack=0;
+ s.items.forEach((i,idx)=>{const q=Math.min(i.qty-returnedQty(s.id,idx),Math.max(0,+document.getElementById('ret'+idx).value||0));
+  if(q>0){items.push({name:i.name,qty:q,price:i.price,productId:i.productId||null,cost:i.cost||0,srcIdx:idx});gross+=i.price*q;costBack+=(i.cost||0)*q}});
+ if(!items.length){toast('ပြန်အမ်းမယ့် အရေအတွက် ထည့်ပါ');return}
+ const refund=Math.round(gross*(s.subtotal?s.total/s.subtotal:1));
+ let split=null;
+ if(s.pay==='ရော'&&s.split&&s.total>0){const r=refund/s.total;split={cash:-Math.round(s.split.cash*r),kpay:-Math.round(s.split.kpay*r),wave:-Math.round(s.split.wave*r),credit:-Math.round(s.split.credit*r)}}
+ const creditBack=split?-split.credit:s.pay==='ကြွေး'?refund:0;
+ if(creditBack>0&&s.cust){const c=db.customers.find(x=>x.id==s.cust);if(c)c.credit=Math.max(0,(c.credit||0)-creditBack)}
+ if(restock)items.forEach(i=>{const p=i.productId?db.products.find(x=>x.id==i.productId):db.products.find(x=>x.name===i.name);
+  if(p){p.stock+=i.qty;logStock(p,i.qty,'ပြန်အမ်း','')}});
+ const now=new Date();
+ db.sales.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items,subtotal:-gross,discount:s.discount||0,total:-refund,profit:-(refund-costBack),pay:s.pay,split,cust:s.cust||null,isReturn:true,returnOf:s.id});
+ closeSheet();save();render();
+ toast('ပြန်အမ်းပြီးပြီ · '+fmt(refund)+' ကျပ်'+(creditBack>0?' (ကြွေး လျော့ပြီး)':' ပြန်ပေးပါ'));
+}
