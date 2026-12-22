@@ -21,7 +21,7 @@ try{
   document.getElementById('loginOverlay').style.display=u?'none':'block';
   if(!u){dbOwner=null;db=sampleDb('Zuu ဆိုင်');render();return}
   if(cloudRegistering)return;
-  cloudReady=true;await cloudPull(u.uid);
+  cloudReady=true;await cloudPull(u.uid);writeRegistry(u);
  });
 }catch(e){document.getElementById('loginMsg').textContent='Cloud ချိတ်မရဘူး — လိုင်း စစ်ပြီး ပြန်ဖွင့်ပါ'}
 function loginErr(e){document.getElementById('loginMsg').textContent=e.code==='auth/invalid-credential'?'Email/စကားဝှက် မှားနေတယ်':e.code==='auth/email-already-in-use'?'ဒီ Email နဲ့ အကောင့်ရှိပြီးသား — ဝင်မည် နှိပ်ပါ':e.code==='auth/weak-password'?'စကားဝှက် အနည်းဆုံး ၆ လုံး ထားပါ':'မအောင်မြင်ဘူး — လိုင်း စစ်ကြည့်ပါ'}
@@ -35,7 +35,7 @@ async function cloudRegister(){
   const shop=prompt('ဆိုင်အမည် ထည့်ပါ','ကျွန်တော့်ဆိုင်')||'ကျွန်တော့်ဆိုင်';
   db=confirm('နမူနာ ပစ္စည်းတွေနဲ့ အရင် စမ်းမလား?\n(Cancel ဆိုရင် အလွတ်က စမယ်)')?sampleDb(shop):emptyDb(shop);
   dbOwner=cloudUser.uid;cloudCache={};cloudReady=true;
-  save();render();await cloudPushNow();startListeners(cloudUser.uid);
+  save();render();await cloudPushNow();startListeners(cloudUser.uid);writeRegistry(cloudUser);
   toast('အကောင့် ဖွင့်ပြီးပြီ ✓');
  }catch(e){loginErr(e)}
  cloudRegistering=false;
@@ -126,3 +126,5 @@ async function cloudLogout(){
  db=sampleDb('Zuu ဆိုင်');render();
  await firebase.auth().signOut();
 }
+
+function writeRegistry(u){try{firebase.firestore().collection('registry').doc(u.uid).set({shopName:(db.settings&&db.settings.shopName)||'',email:u.email||'',lastSeen:Date.now()},{merge:true})}catch(e){}}

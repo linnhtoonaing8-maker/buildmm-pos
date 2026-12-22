@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="my"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BuildMM Admin</title>
+<style>body{font-family:system-ui;background:#f7f9fc;color:#12233f;margin:0;padding:16px;max-width:640px;margin:auto}h2{font-size:18px}.cards{display:flex;gap:9px;margin:12px 0}.card{flex:1;background:#fff;border:1px solid #e5eaf2;border-radius:15px;padding:12px}.card small{color:#6b7a90}.card b{display:block;font-size:21px}.dark{background:#0f1e3d;color:#fff}.row{background:#fff;border:1px solid #e5eaf2;border-radius:15px;padding:12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px}.row small{color:#6b7a90;display:block}button{background:#14b8a6;color:#fff;border:0;border-radius:10px;padding:8px 12px;font-weight:700}input{width:100%;padding:12px;border:1px solid #d7dee9;border-radius:12px;margin:6px 0;box-sizing:border-box}.tag{font-size:12px;font-weight:800;padding:4px 9px;border-radius:99px}.ok{background:#e9f9f6;color:#0d9488}.warn{background:#fef6e0;color:#d97706}.bad{background:#fdecec;color:#dc2626}</style></head><body>
+<h2>BuildMM Admin — ဆိုင်များ</h2><div id="box">ဖွင့်နေပါတယ်…</div>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyDBquzOUdGDmtautNshR2E-GIwQds7Qf0k",authDomain:"buildmm-pos.firebaseapp.com",projectId:"buildmm-pos"});
+const ADMIN='linnhtoonaing8@gmail.com',box=document.getElementById('box');
+firebase.auth().onAuthStateChanged(async u=>{
+ if(!u){box.innerHTML='<input id="e" placeholder="Admin Email"><input id="p" type="password" placeholder="စကားဝှက်"><button onclick="login()">ဝင်မည်</button>';return}
+ if(u.email!==ADMIN){box.innerHTML='ဒီ page က Admin အတွက်ပဲ ဖြစ်ပါတယ်။ <button onclick="firebase.auth().signOut()">ထွက်မည်</button>';return}
+ const snap=await firebase.firestore().collection('registry').get();
+ const shops=snap.docs.map(d=>({id:d.id,...d.data()}));
+ const now=Date.now(),month=30*864e5;
+ const unpaid=shops.filter(s=>!s.paidUntil||s.paidUntil<now).length;
+ const income=shops.filter(s=>s.paidUntil&&s.paidUntil>now).length*15000;
+ let h='<div class="cards"><div class="card dark"><small>ဆိုင် စုစုပေါင်း</small><b>'+shops.length+'</b></div><div class="card"><small>ဒီလ ဝင်ငွေ ခန့်မှန်း</small><b>'+income.toLocaleString()+'</b></div><div class="card"><small>မပေးသေးသူ</small><b>'+unpaid+'</b></div></div>';
+ shops.sort((a,b)=>(a.paidUntil||0)-(b.paidUntil||0)).forEach(s=>{
+  const left=s.paidUntil?Math.ceil((s.paidUntil-now)/864e5):0;
+  const tag=left>7?'<span class="tag ok">ပေးပြီး ✓ '+left+' ရက်</span>':left>0?'<span class="tag warn">ကုန်ခါနီး '+left+' ရက်</span>':'<span class="tag bad">မပေးသေး</span>';
+  h+='<div class="row"><span><b>'+(s.shopName||'(အမည် မရှိ)')+'</b><small>'+(s.email||'')+' · နောက်ဆုံး '+(s.lastSeen?new Date(s.lastSeen).toLocaleDateString():'-')+'</small>'+tag+'</span><button onclick="pay(\''+s.id+'\')">၁ လ ပေးပြီး မှတ်</button></div>';
+ });
+ box.innerHTML=h||'ဆိုင် မရှိသေးဘူး';
+});
+async function login(){try{await firebase.auth().signInWithEmailAndPassword(document.getElementById('e').value.trim(),document.getElementById('p').value)}catch(e){alert('Email/စကားဝှက် မှားနေတယ်')}}
+async function pay(id){const ref=firebase.firestore().collection('registry').doc(id);const d=(await ref.get()).data()||{};const base=Math.max(Date.now(),d.paidUntil||0);await ref.set({paidUntil:base+30*864e5},{merge:true});location.reload()}
+</script></body></html>
