@@ -1,5 +1,6 @@
 const fmt=n=>Math.round(n).toLocaleString('en-US');
-const todayKey=()=>new Date().toISOString().slice(0,10);
+const todayKey=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let db=JSON.parse(localStorage.getItem('buildmmposv4')||'null');
 if(!db){
   db={products:[
@@ -19,7 +20,7 @@ if(!db.onlineOrders)db.onlineOrders=[];
 if(!db.closings)db.closings=[];
 if(!db.repayments)db.repayments=[];
 if(!db.staff)db.staff=[];
-let currentStaff=sessionStorage.getItem('posStaff')||'ဆိုင်ရှင်';
+let currentStaff=localStorage.getItem('posStaff')||null;
 function isOwner(){return currentStaff==='ဆိုင်ရှင်'}
 if(!db.settings)db.settings={shopName:db.shopName||'Zuu ဆိုင်',owner:'',phone:'',address:'',footer:'ကျေးဇူးတင်ပါတယ်'};
 function logStock(p,change,type,note){
@@ -74,7 +75,7 @@ function showBarcode(id){
   const p=db.products.find(x=>x.id===id);
   if(!p.barcode){toast('Barcode နံပါတ် မရှိသေးပါ');return}
   labelProdId=id;
-  openSheet(`<div style="text-align:left"><b style="font-size:17px">${p.name}</b>
+  openSheet(`<div style="text-align:left"><b style="font-size:17px">${esc(p.name)}</b>
   <div style="color:var(--mut);font-size:13px;margin:3px 0 13px">Barcode label ထုတ်ရန် · Stock လက်ကျန် ${p.stock} ခု</div>
   <label>အရေအတွက်</label>
   <div class="qtyrow"><button onclick="labelQty(-10)">−10</button><button onclick="labelQty(-1)">−</button>
@@ -100,7 +101,7 @@ function renderLabels(){
   const qty=Math.min(500,Math.max(1,+document.getElementById('labelQtyInput').value||1));
   const sz=LABEL_SIZES[labelSize];
   document.querySelectorAll('.sizeopt').forEach(o=>o.classList.toggle('on',o.dataset.size===labelSize));
-  const cell=`<div class="label-cell"><b style="font-size:12px">${p.name}</b>${barcodeHTML(p.barcode,sz.unit)}<div style="letter-spacing:2px;font-size:11px">${p.barcode}</div><b>${fmt(p.price)} ကျပ်</b></div>`;
+  const cell=`<div class="label-cell"><b style="font-size:12px">${esc(p.name)}</b>${barcodeHTML(p.barcode,sz.unit)}<div style="letter-spacing:2px;font-size:11px">${p.barcode}</div><b>${fmt(p.price)} ကျပ်</b></div>`;
   const grid=`<div class="label-grid" style="grid-template-columns:repeat(${sz.cols},minmax(0,1fr))">${cell.repeat(qty)}</div>`;
   document.getElementById('labelPreview').innerHTML=grid;
   document.getElementById('printArea').innerHTML=grid;
@@ -190,17 +191,17 @@ function render(){
   applySettings();
   const d=new Date();
   document.getElementById('todayLabel').textContent='ဒီနေ့ · '+d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-  const ts=paidToday(),sum=ts.reduce((a,s)=>a+s.total,0),prof=ts.reduce((a,s)=>a+s.profit,0);
+  const ts=paidToday(),sum=ts.reduce((a,s)=>a+s.total-(s.split?s.split.credit:0),0),prof=ts.reduce((a,s)=>a+(s.total>0?s.profit*(s.total-(s.split?s.split.credit:0))/s.total:s.profit),0);
   document.getElementById('kSales').textContent='MMK '+fmt(sum);
   document.getElementById('kSalesSub').textContent='အရောင်း '+ts.length+' ခု ပြီးစီး';
   document.getElementById('kProfit').textContent=isOwner()?fmt(prof):'•••';
-  if(db.settings&&db.settings.staff)db.staff=db.settings.staff;const sl=document.getElementById('staffList');if(sl)sl.innerHTML=(db.staff||[]).map((x,i)=>`<div class="item"><span><b>${x.name}</b><small>Staff · PIN ••••</small></span>${isOwner()?`<button class="minibtn danger" onclick="delStaff(${i})">ဖျက်</button>`:''}</div>`).join('')||'<div class="empty">Staff မရှိသေးပါ — အခု သုံးနေသူ: '+currentStaff+'</div>';
+  if(db.settings&&db.settings.staff)db.staff=db.settings.staff;if(!currentStaff&&!(db.staff||[]).length&&!(db.settings&&db.settings.ownerPin))currentStaff='ဆိုင်ရှင်';const sl=document.getElementById('staffList');if(sl)sl.innerHTML=(db.staff||[]).map((x,i)=>`<div class="item"><span><b>${esc(x.name)}</b><small>Staff · PIN ••••</small></span>${isOwner()?`<button class="minibtn danger" onclick="delStaff(${i})">ဖျက်</button>`:''}</div>`).join('')||'<div class="empty">Staff မရှိသေးပါ — အခု သုံးနေသူ: '+currentStaff+'</div>';
   document.getElementById('kLow').textContent=db.products.filter(p=>p.stock<=10).length;
   document.getElementById('kCredit').textContent=fmt(db.customers.reduce((a,c)=>a+(c.credit||0),0))+' ကျပ်';
   document.getElementById('orderBadge').textContent=db.orders.filter(o=>!o.deposit).length;
   const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   const last7=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));return d});
-  const vals=last7.map(d=>{const k=d.toISOString().slice(0,10);return db.sales.filter(x=>x.day===k&&x.pay!=='ကြွေး').reduce((a,x)=>a+x.total,0)});
+  const vals=last7.map(d=>{const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');return db.sales.filter(x=>x.day===k&&x.pay!=='ကြွေး').reduce((a,x)=>a+x.total,0)});
   const max=Math.max(...vals,1);
   document.getElementById('chart').innerHTML=vals.map((v,i)=>{const d=last7[i];
     const day=days[d.getDay()];
@@ -208,24 +209,24 @@ function render(){
     return `<div class="bar ${cls}"><i style="height:${Math.max(6,Math.round(v/max*92))}px"></i>${day}</div>`;
   }).join('');
   document.getElementById('dashOrders').innerHTML=db.onlineOrders.slice().reverse().slice(0,3).map(o=>
-    `<div class="item"><span><b>${o.name||'အမည်မသိ'}</b><small>${o.items.map(i=>i.name+' ×'+i.qty).join(' · ')}</small></span><span class="${o.deposit>0?'tag':'tag2'}">${o.deposit>0?'စရံရပြီး':'စရံစောင့်'}</span></div>`).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ</div>';
+    `<div class="item"><span><b>${esc(o.name||'အမည်မသိ')}</b><small>${o.items.map(i=>i.name+' ×'+i.qty).join(' · ')}</small></span><span class="${o.deposit>0?'tag':'tag2'}">${o.deposit>0?'စရံရပြီး':'စရံစောင့်'}</span></div>`).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ</div>';
   const expSoon=db.products.filter(p=>p.expiry&&Math.ceil((new Date(p.expiry)-new Date(todayKey()))/86400000)<=7);
   document.getElementById('expiryWarn').innerHTML=expSoon.length?
    `<div style="background:#fef6e0;border:1.5px solid #f2d38a;border-radius:16px;padding:14px;font-size:14px;margin-bottom:14px;line-height:1.7">⚠️ <b>သက်တမ်းကုန်ခါနီး ${expSoon.length} မျိုး</b><br>${expSoon.map(p=>p.name+' — '+p.expiry).join(' · ')}</div>`:'';
   const ob=document.getElementById('orderBadge');if(ob)ob.textContent=db.onlineOrders.filter(o=>o.status==='စောင့်').length;
   const sold={};db.sales.forEach(s=>s.items.forEach(i=>sold[i.name]=(sold[i.name]||0)+i.qty));
   const top=Object.entries(sold).sort((a,b)=>b[1]-a[1]).slice(0,3);
-  document.getElementById('dashTop').innerHTML=top.length?top.map(([n,q])=>`<div class="item"><span>${n}</span><b>${q} ခု</b></div>`).join(''):'<div class="empty">ဒီနေ့ အရောင်း မရှိသေးပါ</div>';
+  document.getElementById('dashTop').innerHTML=top.length?top.map(([n,q])=>`<div class="item"><span>${esc(n)}</span><b>${q} ခု</b></div>`).join(''):'<div class="empty">ဒီနေ့ အရောင်း မရှိသေးပါ</div>';
   const q=(document.getElementById('searchProd').value||'').trim();
   document.getElementById('sellGrid').innerHTML=db.products.filter(p=>p.name.includes(q)).map(p=>
-    `<div class="prod ${p.stock<=0?'out':''} ${cart[p.id]?'sel':''}" onclick="addCart(${p.id})">${cart[p.id]?`<span class="check">✓</span><span class="badge">${cart[p.id]}</span>`:''}${p.name}<b>${fmt(prodPrice(p))}</b><small>${priceMode==='wholesale'&&p.wsPrice?'လက်လီ '+fmt(p.price):'လက်ကျန် '+p.stock+' ခု'}</small></div>`).join('')||'<div class="empty">ပစ္စည်း မတွေ့ပါ</div>';
+    `<div class="prod ${p.stock<=0?'out':''} ${cart[p.id]?'sel':''}" onclick="addCart(${p.id})">${cart[p.id]?`<span class="check">✓</span><span class="badge">${cart[p.id]}</span>`:''}${esc(p.name)}<b>${fmt(prodPrice(p))}</b><small>${priceMode==='wholesale'&&p.wsPrice?'လက်လီ '+fmt(p.price):'လက်ကျန် '+p.stock+' ခု'}</small></div>`).join('')||'<div class="empty">ပစ္စည်း မတွေ့ပါ</div>';
   const sel=document.getElementById('selCustomer'),cur=sel.value;
-  sel.innerHTML='<option value="">Customer မရွေး</option>'+db.customers.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  sel.innerHTML='<option value="">Customer မရွေး</option>'+db.customers.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
   sel.value=cur;
   renderCart();
   document.getElementById('orderList').innerHTML=db.onlineOrders.slice().reverse().map(o=>{
     const refused=db.onlineOrders.filter(x=>x.phone&&x.phone===o.phone&&x.status==='ငြင်း').length;
-    return `<div class="prodcard"><b>${o.name||'အမည်မသိ'} · ${o.source}</b>
+    return `<div class="prodcard"><b>${esc(o.name||'အမည်မသိ')} · ${o.source}</b>
      <small>${o.items.map(i=>i.name+' ×'+i.qty).join(' · ')}${o.address?' · '+o.address:''}${o.phone?' · '+o.phone:''}</small>
      <div class="prodrow"><b>ကျန်ငွေ ${fmt(o.total-o.deposit)} ကျပ်</b>
      <span class="${o.status==='ပို့ပြီး'?'tag':o.status==='ငြင်း'?'tag3':o.deposit>0?'tag':'tag2'}">${o.status!=='စောင့်'?o.status:o.deposit>0?'စရံရပြီး '+fmt(o.deposit)+(o.depMethod?' ('+o.depMethod+')':''):'စရံစောင့်'}</span></div>
@@ -242,7 +243,7 @@ function render(){
      <span>${s.isReturn?'<span class="tag3">ပြန်အမ်း</span>':`<button class="minibtn danger" onclick="openReturn('${s.id}')">↩ ပြန်အမ်း</button>`} <button class="minibtn" onclick='showReceipt(${JSON.stringify(s).replace(/'/g,"&#39;")})'>ပြေစာ</button></span></div>`).join('')||'<div class="empty">မှတ်တမ်း မရှိပါ</div>';
   document.getElementById('custList').innerHTML=db.customers.map(c=>{
     const pct=c.limit?Math.min(100,Math.round((c.credit||0)/c.limit*100)):0;
-    return `<div class="prodcard"><b>${c.name}</b>
+    return `<div class="prodcard"><b>${esc(c.name)}</b>
      <small>${c.phone||''} · ကြွေး ${fmt(c.credit||0)}${c.limit?' / limit '+fmt(c.limit):' · limit မသတ်မှတ်'}</small>
      ${c.limit?`<div style="height:9px;background:#eef2f7;border-radius:999px;margin-top:10px;overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:${pct>=100?'var(--red)':pct>=80?'#f59e0b':'var(--teal)'};border-radius:999px"></i></div>`:''}
      <div class="prodrow"><small style="color:var(--mut)">${c.limit?(c.credit>=c.limit?'limit ကျော်နေပြီ':'ထပ်ယူလို့ရတာ '+fmt(c.limit-c.credit)):'အကန့်အသတ်မရှိ'}</small>
@@ -250,7 +251,7 @@ function render(){
      <button class="minibtn" onclick="setLimit(${c.id})">Limit</button></span></div></div>`}).join('')||'<div class="empty">Customer မရှိသေးပါ</div>';
   const pq=(document.getElementById('prodSearch').value||'').trim();
   document.getElementById('prodList').innerHTML=db.products.filter(p=>p.name.includes(pq)).map(p=>
-    `<div class="prodcard"><b>${p.name}</b><small>လက်လီ ${fmt(p.price)}${p.wsPrice?' · လက်ကား '+fmt(p.wsPrice):''} ${isOwner()?' · အရင်း '+fmt(p.cost):''}</small>
+    `<div class="prodcard"><b>${esc(p.name)}</b><small>လက်လီ ${fmt(p.price)}${p.wsPrice?' · လက်ကား '+fmt(p.wsPrice):''} ${isOwner()?' · အရင်း '+fmt(p.cost):''}</small>
      <div class="prodrow"><span><span class="${p.stock<=0?'tag3':p.stock<=10?'tag2':'tag'}">လက်ကျန် ${p.stock}${p.stock>0&&p.stock<=10?' · နည်း':''}</span> ${expiryTag(p)}</span>
      <span class="dots" onclick="toggleMenu(${p.id})">•••</span></div></div>
      ${menuId===p.id?`<div class="pmenu">
@@ -260,7 +261,7 @@ function render(){
        <div onclick="deleteProduct(${p.id})">ပစ္စည်း ဖျက်မည်</div>
      </div>`:''}`).join('')||'<div class="empty">ပစ္စည်း မတွေ့ပါ</div>';
   renderClosing();
-  const opts=db.products.map(p=>`<option value="${p.id}">${p.name} (လက်ကျန် ${p.stock})</option>`).join('');
+  const opts=db.products.map(p=>`<option value="${p.id}">${esc(p.name)} (လက်ကျန် ${p.stock})</option>`).join('');
   const si=document.getElementById('siProduct'),adj=document.getElementById('adjProduct');
   const siCur=si.value,adjCur=adj.value;
   si.innerHTML=opts;adj.innerHTML=opts;
@@ -268,7 +269,7 @@ function render(){
   adjShow();
   const typeTag={'ဝင်':'tag','ရောင်း':'tag3','ကြွေးရောင်း':'tag2','ပြင်':'tag2','အော်ဒါ':'tag3'};
   document.getElementById('stockLogList').innerHTML=db.stockLog.slice().reverse().slice(0,60).map(l=>
-    `<div class="item"><span><b>${l.product}</b><small>${l.day} ${l.time}${l.note?' · '+l.note:''}</small></span>
+    `<div class="item"><span><b>${esc(l.product)}</b><small>${l.day} ${l.time}${l.note?' · '+l.note:''}</small></span>
      <span class="${typeTag[l.type]||'tag'}">${l.type}</span>
      <b style="color:${l.change>=0?'var(--teald)':'var(--red)'};white-space:nowrap">${l.change>=0?'+':''}${l.change} → ${l.after}</b></div>`).join('')||'<div class="empty">မှတ်တမ်း မရှိသေးပါ</div>';
 }
@@ -281,7 +282,7 @@ function renderCart(){
   const ids=Object.keys(cart),box=document.getElementById('cartItems');
   if(!ids.length){box.innerHTML='<div class="empty">ပစ္စည်း နှိပ်ပြီး ထည့်ပါ</div>';document.getElementById('cartTotal').textContent='0 ကျပ်';return}
   box.innerHTML=ids.map(id=>{const p=db.products.find(x=>x.id==id),q=cart[id];
-    return `<div class="item"><span><b>${p.name}</b><small>${fmt(prodPrice(p))} × ${q}</small></span>
+    return `<div class="item"><span><b>${esc(p.name)}</b><small>${fmt(prodPrice(p))} × ${q}</small></span>
     <span class="qty"><button onclick="chg(${id},-1)">−</button><b>${q}</b><button onclick="chg(${id},1)">＋</button></span></div>`}).join('');
   document.getElementById('cartTotal').textContent=fmt(cartTotals().total)+' ကျပ်';
   const cb=document.getElementById('cartBarText');
@@ -433,7 +434,7 @@ function openOrderForm(){
 function renderOrderGrid(){
   const g=document.getElementById('orderGrid');if(!g)return;
   g.innerHTML=db.products.map(p=>
-    `<div class="prod ${p.stock<=0?'out':''} ${orderCart[p.id]?'sel':''}" onclick="addOrderCart(${p.id})">${orderCart[p.id]?`<span class="check">✓</span><span class="badge">${orderCart[p.id]}</span>`:''}${p.name}<b>${fmt(prodPrice(p))}</b><small>လက်ကျန် ${p.stock} ခု</small></div>`).join('');
+    `<div class="prod ${p.stock<=0?'out':''} ${orderCart[p.id]?'sel':''}" onclick="addOrderCart(${p.id})">${orderCart[p.id]?`<span class="check">✓</span><span class="badge">${orderCart[p.id]}</span>`:''}${esc(p.name)}<b>${fmt(prodPrice(p))}</b><small>လက်ကျန် ${p.stock} ခု</small></div>`).join('');
 }
 function addOrderCart(id){
   const p=db.products.find(x=>x.id===id);
@@ -515,7 +516,11 @@ function orderStatus(id,status){
     if(!confirm('COD ငြင်းတာ သေချာလား? Stock ပြန်တိုးမယ်'+(o.deposit>0?'\n⚠️ စရံ '+fmt(o.deposit)+' ကျပ် ပြန်ပေးရန် မမေ့ပါနဲ့':'')))return;
     o.items.forEach(i=>{if(i.productId){const p=db.products.find(x=>x.id===i.productId);if(p){p.stock+=i.qty;logStock(p,i.qty,'ပြင်','COD ငြင်း — stock ပြန်ဝင်')}}});
   }
-  o.status=status;save();render();toast(status==='ပို့ပြီး'?'ပို့ပြီး မှတ်ပြီ ✓':'ငြင်းတာ မှတ်ပြီ · Stock ပြန်တိုးပြီ');
+  o.status=status;
+  if(status==='ပို့ပြီး'&&!o.saleRecorded){o.saleRecorded=true;const bal=Math.max(0,o.total-(o.deposit||0));
+   const cost=o.items.reduce((a,i)=>a+(i.cost||0)*i.qty,0);
+   db.sales.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items:o.items,subtotal:bal,discount:0,total:bal,profit:bal-Math.max(0,cost-(o.deposit||0)),pay:'ငွေသား',split:null,cust:null,staff:currentStaff,onlineOrder:o.id});}
+  save();render();toast(status==='ပို့ပြီး'?'ပို့ပြီး မှတ်ပြီ ✓':'ငြင်းတာ မှတ်ပြီ · Stock ပြန်တိုးပြီ');
 }
 function lastCloseTs(){return db.closings.length?db.closings[db.closings.length-1].ts:0}
 function closeTotals(){
@@ -709,7 +714,14 @@ function delStaff(i){if(!confirm(db.staff[i].name+' ကို ဖျက်မလ
 function switchStaff(){
  const pin=prompt('PIN ၄ လုံး ထည့်ပါ\n(ဆိုင်ရှင် PIN မထားရင် အလွတ်ထားပြီး OK နှိပ်ပါ)');
  if(pin===null)return;
- if(!pin){currentStaff='ဆိုင်ရှင်'}
+ if(!pin){if(db.settings&&db.settings.ownerPin){toast('ဆိုင်ရှင် PIN ထည့်ပါ');return}currentStaff='ဆိုင်ရှင်'}
+ else if(db.settings&&db.settings.ownerPin&&pin.trim()===db.settings.ownerPin){currentStaff='ဆိုင်ရှင်'}
  else{const x=(db.staff||[]).find(x=>x.pin===pin.trim());if(!x){toast('PIN မှားနေတယ်');return}currentStaff=x.name}
- sessionStorage.setItem('posStaff',currentStaff);render();toast('အခု သုံးနေသူ: '+currentStaff);
+ localStorage.setItem('posStaff',currentStaff);render();toast('အခု သုံးနေသူ: '+currentStaff);
 }
+
+function setOwnerPin(){if(!isOwner()){toast('ဆိုင်ရှင်ပဲ သတ်မှတ်လို့ရတယ်');return}
+ const pin=prompt('ဆိုင်ရှင် PIN ၄ လုံး သတ်မှတ်ပါ (ဖျက်ချင်ရင် အလွတ်ထား)');
+ if(pin===null)return;if(pin&&pin.trim().length!==4){toast('PIN ၄ လုံး ထားပါ');return}
+ db.settings.ownerPin=pin.trim()||null;save();render();toast(pin?'ဆိုင်ရှင် PIN သတ်မှတ်ပြီးပြီ ✓':'ဆိုင်ရှင် PIN ဖျက်ပြီးပြီ')}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

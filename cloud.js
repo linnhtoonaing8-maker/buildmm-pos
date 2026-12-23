@@ -80,8 +80,10 @@ async function cloudPull(uid){
     const snap=await base.collection(col).get();
     snap.forEach(d=>{assembled[col].push(d.data());cloudCache[col+'/'+d.id]=JSON.stringify(d.data())});
    }
-   if(local&&(local.updatedAt||0)>(assembled.updatedAt||0)){db=local;persistLocal();render();await cloudPushNow()}
-   else{db=assembled;persistLocal();render();toast('Cloud data ဆွဲယူပြီးပြီ ✓')}
+   db=assembled;
+   if(local){for(const col of COLLECTIONS){const ids=new Set(db[col].map((it,i)=>itemKey(col,it,i)));
+    (local[col]||[]).forEach((it,i)=>{if(!ids.has(itemKey(col,it,i)))db[col].push(it)})}}
+   persistLocal();render();await cloudPushNow();toast('Cloud data ဆွဲယူပြီးပြီ ✓')
   }else{
    const old=await base.get();
    if(old.exists&&old.data().data){db=JSON.parse(old.data().data)}
@@ -105,11 +107,14 @@ async function cloudPushNow(){
    (db[col]||[]).forEach((item,i)=>{
     const id=itemKey(col,item,i),key=col+'/'+id,json=JSON.stringify(item);
     seen.add(key);
-    if(cloudCache[key]!==json){ops.push(b=>b.set(base.collection(col).doc(id),item));cloudCache[key]=json}
+    if(cloudCache[key]!==json){
+      if(col==='products'&&cloudCache[key]){try{const old=JSON.parse(cloudCache[key]);const delta=(item.stock||0)-(old.stock||0);
+       const copy={...item};delete copy.stock;
+       ops.push(b=>b.set(base.collection(col).doc(id),{...copy,stock:firebase.firestore.FieldValue.increment(delta)},{merge:true}));
+      }catch(e){ops.push(b=>b.set(base.collection(col).doc(id),item))}}
+      else ops.push(b=>b.set(base.collection(col).doc(id),item));
+      cloudCache[key]=json}
    });
-  });
-  Object.keys(cloudCache).forEach(key=>{
-   if(!seen.has(key)){const[col,id]=key.split('/');ops.push(b=>b.delete(base.collection(col).doc(id)));delete cloudCache[key]}
   });
   for(let i=0;i<ops.length;i+=400){
    const batch=firebase.firestore().batch();
@@ -127,4 +132,11 @@ async function cloudLogout(){
  await firebase.auth().signOut();
 }
 
-function writeRegistry(u){try{firebase.firestore().collection('registry').doc(u.uid).set({shopName:(db.settings&&db.settings.shopName)||'',email:u.email||'',lastSeen:Date.now()},{merge:true})}catch(e){}}
+async function writeRegistry(u){try{const ref=firebase.firestore().collection('registry').doc(u.uid);
+ const snap=await ref.get();const d=snap.exists?snap.data():{};
+ if(!d.firstSeen)await ref.set({firstSeen:Date.now()},{merge:true});
+ await ref.set({shopName:(db.settings&&db.settings.shopName)||'',email:u.email||'',lastSeen:Date.now()},{merge:true});
+ const paidUntil=d.paidUntil||((d.firstSeen||Date.now())+14*864e5);
+ if(Date.now()>paidUntil){const o=document.getElementById('loginOverlay');o.style.display='block';
+  document.getElementById('loginMsg').textContent='အခမဲ့စမ်းသုံးချိန် ကုန်သွားပြီ — လစဉ်ကြေး သွင်းပြီး ဆက်သုံးပါ။ ဆက်သွယ်ရန် BuildMM';}
+ }catch(e){}}

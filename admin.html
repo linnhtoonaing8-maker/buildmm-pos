@@ -6,6 +6,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
 firebase.initializeApp({apiKey:"AIzaSyDBquzOUdGDmtautNshR2E-GIwQds7Qf0k",authDomain:"buildmm-pos.firebaseapp.com",projectId:"buildmm-pos"});
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ADMIN='linnhtoonaing8@gmail.com',box=document.getElementById('box');
 firebase.auth().onAuthStateChanged(async u=>{
  if(!u){box.innerHTML='<input id="e" placeholder="Admin Email"><input id="p" type="password" placeholder="စကားဝှက်"><button onclick="login()">ဝင်မည်</button>';return}
