@@ -40,7 +40,7 @@ async function cloudRegister(){
   const cred=await firebase.auth().createUserWithEmailAndPassword(document.getElementById('loginEmail').value.trim(),document.getElementById('loginPass').value);
   cloudUser=cred.user;
   const shop=prompt('ဆိုင်အမည် ထည့်ပါ','ကျွန်တော့်ဆိုင်')||'ကျွန်တော့်ဆိုင်';
-  db=confirm('နမူနာ ပစ္စည်းတွေနဲ့ အရင် စမ်းမလား?\n(Cancel ဆိုရင် အလွတ်က စမယ်)')?sampleDb(shop):emptyDb(shop);
+  db=emptyDb(shop);
   dbOwner=cloudUser.uid;cloudCache={};cloudReady=true;
   save();render();await cloudPushNow();startListeners(cloudUser.uid);writeRegistry(cloudUser);
   toast('အကောင့် ဖွင့်ပြီးပြီ ✓');
