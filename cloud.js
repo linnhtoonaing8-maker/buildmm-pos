@@ -27,8 +27,14 @@ try{
 function loginErr(e){document.getElementById('loginMsg').textContent=e.code==='auth/invalid-credential'?'Email/စကားဝှက် မှားနေတယ်':e.code==='auth/email-already-in-use'?'ဒီ Email နဲ့ အကောင့်ရှိပြီးသား — ဝင်မည် နှိပ်ပါ':e.code==='auth/weak-password'?'စကားဝှက် အနည်းဆုံး ၆ လုံး ထားပါ':(e.code==='auth/invalid-email'||e.code==='auth/missing-email')?'Email ထည့်ပါ (ဥပမာ — shop@gmail.com)':e.code==='auth/missing-password'?'စကားဝှက် ထည့်ပါ':'မအောင်မြင်ဘူး — လိုင်း စစ်ကြည့်ပါ'}
 async function cloudLogin(){try{await firebase.auth().signInWithEmailAndPassword(document.getElementById('loginEmail').value.trim(),document.getElementById('loginPass').value)}catch(e){loginErr(e)}}
 async function cloudReset(){const em=document.getElementById('loginEmail').value.trim();if(!em){loginErr({code:'x'});document.getElementById('loginMsg').textContent='Email အရင် ထည့်ပါ';return}try{await firebase.auth().sendPasswordResetEmail(em);document.getElementById('loginMsg').style.color='#0d9488';document.getElementById('loginMsg').textContent='စကားဝှက် ပြန်သတ်မှတ်ရန် Email ပို့ပြီးပြီ ✓'}catch(e){loginErr(e)}}
+let regMode=false;
 async function cloudRegister(){
- const m=document.getElementById('loginMsg');m.style.color='#fff';m.textContent='အကောင့် ဖွင့်နေပါတယ်…';
+ const m=document.getElementById('loginMsg');
+ if(!regMode){regMode=true;document.querySelector('#loginOverlay p').textContent='အကောင့်အသစ် ဖွင့်ပါ';document.getElementById('regBtn').textContent='✓ အကောင့် ဖွင့်မည်';m.style.color='#0d9488';m.textContent='Email နဲ့ စကားဝှက် (၆ လုံးအထက်) ထည့်ပြီး ✓ ခလုတ် နှိပ်ပါ';document.getElementById('loginEmail').focus();return}
+ const em=document.getElementById('loginEmail').value.trim(),pw=document.getElementById('loginPass').value;
+ if(!em||!em.includes('@')){m.style.color='#dc2626';m.textContent='Email အစစ် ထည့်ပါ (ဥပမာ — htoo123@gmail.com)';document.getElementById('loginEmail').focus();return}
+ if(pw.length<6){m.style.color='#dc2626';m.textContent='စကားဝှက် အနည်းဆုံး ၆ လုံး ထားပါ';return}
+ m.style.color='#0d9488';m.textContent='အကောင့် ဖွင့်နေပါတယ်…';
  cloudRegistering=true;
  try{
   const cred=await firebase.auth().createUserWithEmailAndPassword(document.getElementById('loginEmail').value.trim(),document.getElementById('loginPass').value);
