@@ -24,7 +24,7 @@ try{
   cloudReady=true;await cloudPull(u.uid);writeRegistry(u);
  });
 }catch(e){document.getElementById('loginMsg').textContent='Cloud ချိတ်မရဘူး — လိုင်း စစ်ပြီး ပြန်ဖွင့်ပါ'}
-function loginErr(e){document.getElementById('loginMsg').textContent=e.code==='auth/invalid-credential'?'Email/စကားဝှက် မှားနေတယ်':e.code==='auth/email-already-in-use'?'ဒီ Email နဲ့ အကောင့်ရှိပြီးသား — ဝင်မည် နှိပ်ပါ':e.code==='auth/weak-password'?'စကားဝှက် အနည်းဆုံး ၆ လုံး ထားပါ':'မအောင်မြင်ဘူး — လိုင်း စစ်ကြည့်ပါ'}
+function loginErr(e){document.getElementById('loginMsg').textContent=e.code==='auth/invalid-credential'?'Email/စကားဝှက် မှားနေတယ်':e.code==='auth/email-already-in-use'?'ဒီ Email နဲ့ အကောင့်ရှိပြီးသား — ဝင်မည် နှိပ်ပါ':e.code==='auth/weak-password'?'စကားဝှက် အနည်းဆုံး ၆ လုံး ထားပါ':(e.code==='auth/invalid-email'||e.code==='auth/missing-email')?'Email ထည့်ပါ (ဥပမာ — shop@gmail.com)':e.code==='auth/missing-password'?'စကားဝှက် ထည့်ပါ':'မအောင်မြင်ဘူး — လိုင်း စစ်ကြည့်ပါ'}
 async function cloudLogin(){try{await firebase.auth().signInWithEmailAndPassword(document.getElementById('loginEmail').value.trim(),document.getElementById('loginPass').value)}catch(e){loginErr(e)}}
 async function cloudReset(){const em=document.getElementById('loginEmail').value.trim();if(!em){loginErr({code:'x'});document.getElementById('loginMsg').textContent='Email အရင် ထည့်ပါ';return}try{await firebase.auth().sendPasswordResetEmail(em);document.getElementById('loginMsg').style.color='#0d9488';document.getElementById('loginMsg').textContent='စကားဝှက် ပြန်သတ်မှတ်ရန် Email ပို့ပြီးပြီ ✓'}catch(e){loginErr(e)}}
 async function cloudRegister(){
