@@ -28,6 +28,7 @@ function loginErr(e){document.getElementById('loginMsg').textContent=e.code==='a
 async function cloudLogin(){try{await firebase.auth().signInWithEmailAndPassword(document.getElementById('loginEmail').value.trim(),document.getElementById('loginPass').value)}catch(e){loginErr(e)}}
 async function cloudReset(){const em=document.getElementById('loginEmail').value.trim();if(!em){loginErr({code:'x'});document.getElementById('loginMsg').textContent='Email အရင် ထည့်ပါ';return}try{await firebase.auth().sendPasswordResetEmail(em);document.getElementById('loginMsg').style.color='#0d9488';document.getElementById('loginMsg').textContent='စကားဝှက် ပြန်သတ်မှတ်ရန် Email ပို့ပြီးပြီ ✓'}catch(e){loginErr(e)}}
 async function cloudRegister(){
+ const m=document.getElementById('loginMsg');m.style.color='#fff';m.textContent='အကောင့် ဖွင့်နေပါတယ်…';
  cloudRegistering=true;
  try{
   const cred=await firebase.auth().createUserWithEmailAndPassword(document.getElementById('loginEmail').value.trim(),document.getElementById('loginPass').value);
