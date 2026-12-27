@@ -265,7 +265,7 @@ function receiptCanvas(s){
 }
 function shareReceipt(){
   if(!lastReceipt){toast('ဘောင်ချာ မရှိသေးပါ');return}
-  toast(isNativeApp()?'App print စတင်နေပြီ…':'Browser print…');
+  alert(isNativeApp()?'App print စတင်နေပြီ':'Browser print — app မဟုတ်ပါ');
   if(isNativeApp()){printCanvasNative(receiptCanvas(lastReceipt));return}
   receiptCanvas(lastReceipt).toBlob(async blob=>{
     const file=new File([blob],'receipt.png',{type:'image/png'});
