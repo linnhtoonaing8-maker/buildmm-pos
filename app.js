@@ -869,4 +869,4 @@ function setOwnerPin(){if(!isOwner()){toast('ဆိုင်ရှင်ပဲ �
  const pin=prompt('ဆိုင်ရှင် PIN ၄ လုံး သတ်မှတ်ပါ (ဖျက်ချင်ရင် အလွတ်ထား)');
  if(pin===null)return;if(pin&&pin.trim().length!==4){toast('PIN ၄ လုံး ထားပါ');return}
  db.settings.ownerPin=pin.trim()||null;save();render();toast(pin?'ဆိုင်ရှင် PIN သတ်မှတ်ပြီးပြီ ✓':'ဆိုင်ရှင် PIN ဖျက်ပြီးပြီ')}
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});if(window.caches)caches.keys().then(ks=>ks.forEach(k=>caches.delete(k))).catch(()=>{});
