@@ -173,6 +173,41 @@ function downloadReceipt(){
   a.download='receipt-'+lastReceipt.day+'.png';a.click();
 }
 
+function orderCanvas(o){
+  const W=576,pad=28,lh=40;const st=db.settings;
+  const lines=[];
+  lines.push({t:st.shopName||'BuildMM POS',c:1,b:1,sz:34});
+  if(st.phone)lines.push({t:st.phone,c:1,sz:24});
+  lines.push({t:'-'.repeat(34),c:1,sz:22});
+  lines.push({t:'အမည်: '+(o.name||'-'),b:1,sz:28});
+  if(o.phone)lines.push({t:'ဖုန်း: '+o.phone,b:1,sz:28});
+  if(o.address){const a=o.address;for(let i=0;i<a.length;i+=26)lines.push({t:(i===0?'လိပ်စာ: ':'')+a.slice(i,i+26),sz:26})}
+  lines.push({t:'-'.repeat(34),c:1,sz:22});
+  o.items.forEach(i=>lines.push({t:i.name+' x'+i.qty,r:fmt(i.price*i.qty),sz:26}));
+  if(o.deli)lines.push({t:'Deli ခ',r:fmt(o.deli),sz:26});
+  lines.push({t:'စုစုပေါင်း',r:fmt(o.total),b:1,sz:28});
+  if(o.deposit)lines.push({t:'စရံ ရပြီး'+(o.depMethod?' ('+o.depMethod+')':''),r:'-'+fmt(o.deposit),sz:26});
+  lines.push({t:'ကျန်ငွေ ကောက်ရန်',r:fmt(Math.max(0,o.total-(o.deposit||0))),b:1,sz:32});
+  lines.push({t:'-'.repeat(34),c:1,sz:22});
+  lines.push({t:st.footer||'ကျေးဇူးတင်ပါတယ်',c:1,sz:24});
+  const cv=document.createElement('canvas');cv.width=W;cv.height=lines.length*lh+50;
+  const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.fillStyle='#000';
+  let y=48;lines.forEach(ln=>{x.font=(ln.b?'bold ':'')+(ln.sz||26)+'px sans-serif';
+    if(ln.c){x.textAlign='center';x.fillText(ln.t,W/2,y)}else{x.textAlign='left';x.fillText(ln.t,pad,y);
+      if(ln.r){x.textAlign='right';x.fillText(ln.r,W-pad,y)}}
+    y+=lh;});
+  return cv;
+}
+function printOrder(id){
+  const o=db.onlineOrders.find(v=>v.id===id);if(!o)return;
+  orderCanvas(o).toBlob(async blob=>{
+    const file=new File([blob],'voucher.png',{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:'ဘောင်ချာ'})}catch(e){}
+    }else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='voucher-'+id+'.png';a.click();toast('ပုံ သိမ်းပေးထားတယ် — Easy Thermal Print ကနေ ဖွင့် print ပါ')}
+  },'image/png');
+}
+
 function paidToday(){return db.sales.filter(s=>s.day===todayKey()&&s.pay!=='ကြွေး')}
 function applySettings(){
   const st=db.settings;
@@ -231,7 +266,8 @@ function render(){
      <div class="prodrow"><b>ကျန်ငွေ ${fmt(o.total-o.deposit)} ကျပ်</b>
      <span class="${o.status==='ပို့ပြီး'?'tag':o.status==='ငြင်း'?'tag3':o.deposit>0?'tag':'tag2'}">${o.status!=='စောင့်'?o.status:o.deposit>0?'စရံရပြီး '+fmt(o.deposit)+(o.depMethod?' ('+o.depMethod+')':''):'စရံစောင့်'}</span></div>
      ${refused&&o.status==='စောင့်'?`<div style="margin-top:8px"><span class="tag3">COD ငြင်းဖူး ${refused} ကြိမ် — စရံကြိုတောင်းပါ</span></div>`:''}
-     ${o.status==='စောင့်'?`<div style="display:flex;gap:8px;margin-top:11px">
+     <div style="display:flex;gap:8px;margin-top:11px"><button class="minibtn" style="flex:1;padding:11px" onclick="printOrder(${o.id})">🖨 ဘောင်ချာ ထုတ်မည်</button></div>
+     ${o.status==='စောင့်'?`<div style="display:flex;gap:8px;margin-top:8px">
        <button class="minibtn" style="flex:1;padding:11px" onclick="orderStatus(${o.id},'ပို့ပြီး')">ပို့ပြီး ✓</button>
        <button class="minibtn danger" style="flex:1;padding:11px" onclick="orderStatus(${o.id},'ငြင်း')">COD ငြင်း</button></div>`:''}
     </div>`}).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ — အောက်က ခလုတ်နဲ့ ထည့်ပါ</div>';
