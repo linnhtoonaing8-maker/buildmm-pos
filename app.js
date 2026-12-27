@@ -125,30 +125,30 @@ function showReceipt(s){
 function receiptCanvas(s){
   const W=1152,pad=56,lh=80;
   const lines=[];
-  lines.push({t:db.settings.shopName,b:1,c:1,size:38});
-  if(db.settings.address)lines.push({t:db.settings.address,c:1,size:25});
-  if(db.settings.phone)lines.push({t:db.settings.phone,c:1,size:25});
-  lines.push({t:s.day+' · '+s.time,c:1,size:26});
+  lines.push({t:db.settings.shopName,b:1,c:1,size:76});
+  if(db.settings.address)lines.push({t:db.settings.address,c:1,size:50});
+  if(db.settings.phone)lines.push({t:db.settings.phone,c:1,size:50});
+  lines.push({t:s.day+' · '+s.time,c:1,size:52});
   lines.push({dash:1});
-  s.items.forEach(i=>{lines.push({l:i.name+' ×'+i.qty,r:fmt(i.price*i.qty),size:29});
-    lines.push({l:'  '+fmt(i.price)+' × '+i.qty,size:24,grey:1})});
+  s.items.forEach(i=>{lines.push({l:i.name+' ×'+i.qty,r:fmt(i.price*i.qty),size:58});
+    lines.push({l:'  '+fmt(i.price)+' × '+i.qty,size:48,grey:1})});
   lines.push({dash:1});
-  if(s.discount)lines.push({l:'လျှော့ဈေး '+s.discount+'%',r:'-'+fmt(s.subtotal-s.total),size:29});
-  lines.push({l:'ကျသင့်ငွေ',r:fmt(s.total)+' ကျပ်',b:1,size:34});
+  if(s.discount)lines.push({l:'လျှော့ဈေး '+s.discount+'%',r:'-'+fmt(s.subtotal-s.total),size:58});
+  lines.push({l:'ကျသင့်ငွေ',r:fmt(s.total)+' ကျပ်',b:1,size:68});
   lines.push({dash:1});
   if(s.split){[['ငွေသား',s.split.cash],['KPay',s.split.kpay],['WavePay',s.split.wave],['ကြွေး',s.split.credit]]
-    .filter(x=>x[1]>0).forEach(x=>lines.push({l:x[0],r:fmt(x[1]),size:29}))}
-  else lines.push({l:s.pay,r:fmt(s.total),size:29});
+    .filter(x=>x[1]>0).forEach(x=>lines.push({l:x[0],r:fmt(x[1]),size:58}))}
+  else lines.push({l:s.pay,r:fmt(s.total),size:58});
   lines.push({dash:1});
-  lines.push({t:db.settings.footer,c:1,size:29});
+  lines.push({t:db.settings.footer,c:1,size:58});
   const H=pad*2+lines.length*lh+20;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;
   const x=cv.getContext('2d');
   x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#111';
-  let y=pad+30;
+  let y=pad+60;
   lines.forEach(ln=>{
-    if(ln.dash){x.save();x.setLineDash([7,6]);x.strokeStyle='#888';x.beginPath();x.moveTo(pad,y-12);x.lineTo(W-pad,y-12);x.stroke();x.restore();y+=lh-14;return}
-    x.font=(ln.b?'bold ':'')+(ln.size||29)+'px sans-serif';
+    if(ln.dash){x.save();x.setLineDash([14,12]);x.strokeStyle='#888';x.beginPath();x.moveTo(pad,y-24);x.lineTo(W-pad,y-24);x.stroke();x.restore();y+=lh-14;return}
+    x.font=(ln.b?'bold ':'')+(ln.size||58)+'px sans-serif';
     x.fillStyle=ln.grey?'#666':'#111';
     if(ln.c){x.textAlign='center';x.fillText(ln.t,W/2,y)}
     else{x.textAlign='left';x.fillText(ln.l,pad,y);
