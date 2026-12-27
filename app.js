@@ -1,3 +1,109 @@
+function isNativeApp() {
+  try {
+    return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  } catch (e) { return false; }
+}
+function btPrinter() {
+  try {
+    const cap = window.Capacitor;
+    if (!cap) return null;
+    if (cap.Plugins && cap.Plugins.BtPrinter) return cap.Plugins.BtPrinter;
+    if (cap.registerPlugin) return cap.registerPlugin('BtPrinter');
+    return null;
+  } catch (e) { return null; }
+}
+const BT_ADDR_KEY = 'pos_bt_printer';
+
+function bytesToBase64(u8) {
+  let s = '';
+  const CH = 0x8000;
+  for (let i = 0; i < u8.length; i += CH) {
+    s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+  }
+  return btoa(s);
+}
+
+/* Pure helper: RGBA pixels (W x H) -> ESC/POS raster bytes.
+   GS v 0 (1D 76 30 00), W/8 bytes/row, chunked. Ends with ESC d 4 (feed).
+   Threshold 160: black text, green title and grey subtitle all print;
+   white background stays blank. */
+function escPosRasterFromImageData(W, H, d) {
+  const rowBytes = W / 8;
+  const bytes = [];
+  const push = (...bs) => { for (const b of bs) bytes.push(b & 0xff); };
+  push(0x1B, 0x40); // ESC @ — initialise printer
+  const CHUNK = 100; // rows per raster command
+  for (let y0 = 0; y0 < H; y0 += CHUNK) {
+    const rows = Math.min(CHUNK, H - y0);
+    push(0x1D, 0x76, 0x30, 0x00, rowBytes & 0xff, (rowBytes >> 8) & 0xff, rows & 0xff, (rows >> 8) & 0xff);
+    for (let y = y0; y < y0 + rows; y++) {
+      for (let bx = 0; bx < rowBytes; bx++) {
+        let b = 0;
+        for (let bit = 0; bit < 8; bit++) {
+          const px = bx * 8 + bit;
+          const i = (y * W + px) * 4;
+          const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          if (lum < 160) b |= (0x80 >> bit);
+        }
+        bytes.push(b);
+      }
+    }
+  }
+  push(0x1B, 0x64, 0x04); // ESC d 4 — feed 4 lines
+  return new Uint8Array(bytes);
+}
+
+async function waitFonts() {
+  try {
+    if (document.fonts && document.fonts.ready) {
+      await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2000))]);
+    }
+  } catch (e) {}
+}
+
+function pickBtDevice(devs){
+  const list=devs.map((d,i)=>(i+1)+'. '+(d.name||d.address)).join('\n');
+  const n=parseInt(prompt('Printer ရွေးပါ — နံပါတ် ရိုက်ပါ\n'+list,'1'));
+  return Promise.resolve(devs[n-1]?devs[n-1].address:null);
+}
+async function ensureBtConnected() {
+  const P = btPrinter();
+  if (!P) throw new Error('Bluetooth plugin မရှိပါ — App ကနေ ဖွင့်ပေးပါ');
+  try {
+    const st = await P.isConnected();
+    if (st && st.connected) return;
+  } catch (e) {}
+  const saved = (localStorage.getItem(BT_ADDR_KEY) || '').trim();
+  if (saved) {
+    try { await P.connect({ address: saved }); return; } catch (e) {}
+  }
+  const res = await P.listPaired();
+  const devs = (res && res.devices) || [];
+  if (!devs.length) throw new Error('Pair လုပ်ထားတဲ့ printer မရှိပါ — Settings → Bluetooth မှာ ZM04 ကို pair လုပ်ပေးပါ');
+  const addr = await pickBtDevice(devs);
+  if (!addr) throw new Error('Printer မရွေးပါ');
+  await P.connect({ address: addr });
+  localStorage.setItem(BT_ADDR_KEY, addr);
+}
+
+
+async function printCanvasNative(cv){
+  try{
+    toast('Printer ချိတ်နေပါတယ်…');
+    await ensureBtConnected();
+    await waitFonts();
+    const x=cv.getContext('2d');
+    const img=x.getImageData(0,0,cv.width,cv.height);
+    const bytes=escPosRasterFromImageData(cv.width,cv.height,img.data);
+    await btPrinter().write({data:bytesToBase64(bytes)});
+    toast('Print ပြီးပါပြီ ✓');
+    return true;
+  }catch(e){
+    toast('Print မရပါ — '+(e&&e.message?e.message:'Printer ချိတ်လို့ မရပါ'));
+    return false;
+  }
+}
+
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 const todayKey=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -159,6 +265,7 @@ function receiptCanvas(s){
 }
 function shareReceipt(){
   if(!lastReceipt)return;
+  if(isNativeApp()){printCanvasNative(receiptCanvas(lastReceipt));return}
   receiptCanvas(lastReceipt).toBlob(async blob=>{
     const file=new File([blob],'receipt.png',{type:'image/png'});
     if(navigator.canShare&&navigator.canShare({files:[file]})){
@@ -200,6 +307,7 @@ function orderCanvas(o){
 }
 function printOrder(id){
   const o=db.onlineOrders.find(v=>v.id===id);if(!o)return;
+  if(isNativeApp()){printCanvasNative(orderCanvas(o));return}
   orderCanvas(o).toBlob(async blob=>{
     const file=new File([blob],'voucher.png',{type:'image/png'});
     if(navigator.canShare&&navigator.canShare({files:[file]})){
