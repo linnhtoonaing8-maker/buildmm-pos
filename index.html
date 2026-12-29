@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>BuildMM POS v4 — Online + ဆိုင် တစ်စနစ်တည်း</title>
 <meta name="theme-color" content="#0f1e3d">
-<link rel="stylesheet" href="style.css?v=20261229a">
+<link rel="stylesheet" href="style.css?v=20261229b">
 </head>
 <body>
 <div class="app">
@@ -81,7 +81,7 @@
           <div><label>WavePay</label><input id="spWave" type="number" inputmode="numeric" value="0" oninput="renderSplit()"></div>
           <div><label>ကြွေး (ကျန်တာ)</label><input id="spCredit" type="number" inputmode="numeric" value="0" oninput="renderSplit()"></div>
         </div>
-        <div id="splitRemain"></div>
+        <div id="splitRemain"></div><button class="btn2" onclick="splitFillCash()">ကျန်ငွေ ငွေသားမှာ ဖြည့်မည်</button>
         <button class="btn teal" onclick="checkoutSplit()">ရောရှင်းပြီး သိမ်းမည် ✓</button>
       </div>
       <button class="btn red" style="margin-top:9px" onclick="checkout(true)">ကြွေးတင်မည်</button>
@@ -274,6 +274,7 @@
     <p style="font-size:14px;color:var(--mut);margin-bottom:14px">Data ကို file အဖြစ် သိမ်းထားပါ။ ဖုန်းပျောက်/ပျက်ရင် ပြန်ထည့်လို့ရတယ်။</p>
     <button class="btn teal" onclick="backup()">Backup ထုတ်ယူမည်</button>
     <button class="btn2" onclick="document.getElementById('restore').click()">Backup ပြန်ထည့်မည်</button>
+    <button class="btn2" onclick="deleteSample()">Sample ပစ္စည်း ဖျက်မည်</button>
     <div id="syncStatus" style="font-size:13px;color:var(--mut);margin:10px 0">Cloud: ချိတ်ထားတယ် ✓</div>
     <button class="btn2" onclick="cloudLogout()">အကောင့်က ထွက်မည်</button>
     <input type="file" id="restore" accept=".json" style="display:none" onchange="restore(event)">
@@ -303,7 +304,7 @@
 </div>
 <div id="printArea"></div>
 
-<script src="app.js?v=20261229a"></script>
+<script src="app.js?v=20261229b"></script>
 
 <div id="loginOverlay" style="display:block;position:fixed;inset:0;background:#0f1e3d;z-index:200;overflow:auto;padding:34px 18px">
  <div style="max-width:380px;margin:0 auto;text-align:center;color:#fff">
@@ -328,6 +329,6 @@ function cloudLogin(){var m=document.getElementById('loginMsg');m.textContent='�
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="cloud.js?v=20261229a"></script>
+<script src="cloud.js?v=20261229b"></script>
 </body>
 </html>

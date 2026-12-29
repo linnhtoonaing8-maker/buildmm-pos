@@ -439,6 +439,7 @@ function toggleSplit(){
   b.style.display=b.style.display==='none'?'block':'none';
   if(b.style.display==='block')renderSplit();
 }
+function splitFillCash(){const{total}=cartTotals(),v=splitVals();document.getElementById('spCash').value=Math.max(0,total-v.kpay-v.wave-v.credit);renderSplit()}
 function splitVals(){
   return {cash:+document.getElementById('spCash').value||0,kpay:+document.getElementById('spKpay').value||0,
           wave:+document.getElementById('spWave').value||0,credit:+document.getElementById('spCredit').value||0};
@@ -645,6 +646,8 @@ function saveOrder(){
   const deposit=+document.getElementById('oDeposit').value||0;
   const total=items.reduce((a,i)=>a+i.price*i.qty,0)+deli;
   const oname=document.getElementById('oName').value.trim();
+  const over=items.filter(i=>i.productId).map(i=>({i,p:db.products.find(x=>x.id===i.productId)})).filter(x=>x.p&&x.i.qty>x.p.stock);
+  if(over.length&&!confirm('⚠️ Stock မလုံလောက်ဘူး: '+over.map(x=>x.p.name+' (ကျန် '+x.p.stock+')').join(', ')+'\nဒါပေမဲ့ အော်ဒါ သိမ်းမလား?'))return;
   items.forEach(i=>{
     if(i.productId){const p=db.products.find(x=>x.id===i.productId);if(p){p.stock-=i.qty;logStock(p,-i.qty,'အော်ဒါ',oname||orderSource)}}
   });
@@ -804,7 +807,8 @@ function exportSalesCSV(){
     [s.day,s.time,'"'+s.items.map(i=>i.name+' x'+i.qty).join('; ')+'"',s.subtotal||s.total,s.discount||0,s.total,s.profit,s.pay].join(',')).join('\n');
   download(new Blob(['\ufeff'+csv],{type:'text/csv'}),'buildmm-sales.csv');
 }
-function backup(){download(new Blob([JSON.stringify(db)],{type:'application/json'}),'buildmm-pos-backup.json')}
+function backup(){localStorage.setItem('posLastBackup',Date.now());download(new Blob([JSON.stringify(db)],{type:'application/json'}),'buildmm-pos-backup.json')}
+function deleteSample(){const names=['သီးစုံအချဉ်ပေါင်း','ကြက်ခြေထောက်','အမဲခေါက်','ဝက်ခေါက်','ကြက်တောင်ပံ','၃မျိုးဆက် အိုးစိမ်ဗူး'];const found=db.products.filter(p=>names.includes(p.name));if(!found.length){toast('Sample ပစ္စည်း မရှိပါ');return}if(!confirm('Sample ပစ္စည်း '+found.length+' မျိုး ဖျက်မလား?'))return;db.products=db.products.filter(p=>!names.includes(p.name));save();render();toast('Sample ဖျက်ပြီးပြီ ✓')}
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
 function restore(e){
   const f=e.target.files[0];if(!f)return;
