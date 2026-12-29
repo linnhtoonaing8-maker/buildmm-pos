@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>BuildMM POS v4 — Online + ဆိုင် တစ်စနစ်တည်း</title>
 <meta name="theme-color" content="#0f1e3d">
-<link rel="stylesheet" href="style.css?v=20261229b">
+<link rel="stylesheet" href="style.css?v=20261229c">
 </head>
 <body>
 <div class="app">
@@ -154,7 +154,18 @@
   <button class="btn" style="margin-top:16px" onclick="go('closing')">နေ့ပိတ် စာရင်း ဖွင့်မည်</button>
   <div style="margin-top:14px"><input type="date" id="filterDate" onchange="render()"></div>
   <div class="panel"><div id="salesList"></div></div>
-  <button class="btn2" onclick="exportSalesCSV()">CSV ထုတ်ယူမည်</button>
+  <button class="btn teal" onclick="openReport()">📊 အမြတ် Report</button><button class="btn2" onclick="exportSalesCSV()">CSV ထုတ်ယူမည်</button>
+</section>
+
+<section class="view" id="v-report">
+  <div style="color:var(--blue);font-weight:700;cursor:pointer;margin-bottom:12px" onclick="go('sales')">← ပြန်သွားမည်</div>
+  <div class="head"><div><div class="lbl">PROFIT REPORT</div><h1>အမြတ် Report</h1></div></div>
+  <div style="display:flex;gap:8px;margin:14px 0">
+    <button class="btn2" style="flex:1" onclick="renderReport('today')">ဒီနေ့</button>
+    <button class="btn2" style="flex:1" onclick="renderReport('month')">ဒီလ</button>
+    <button class="btn2" style="flex:1" onclick="renderReport('all')">အားလုံး</button>
+  </div>
+  <div id="reportBox"></div>
 </section>
 
 <section class="view" id="v-customers">
@@ -304,7 +315,7 @@
 </div>
 <div id="printArea"></div>
 
-<script src="app.js?v=20261229b"></script>
+<script src="app.js?v=20261229c"></script>
 
 <div id="loginOverlay" style="display:block;position:fixed;inset:0;background:#0f1e3d;z-index:200;overflow:auto;padding:34px 18px">
  <div style="max-width:380px;margin:0 auto;text-align:center;color:#fff">
@@ -329,6 +340,6 @@ function cloudLogin(){var m=document.getElementById('loginMsg');m.textContent='�
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="cloud.js?v=20261229b"></script>
+<script src="cloud.js?v=20261229c"></script>
 </body>
 </html>
