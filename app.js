@@ -860,6 +860,7 @@ function renderReport(range,br){
   document.getElementById('reportBox').innerHTML=`<div class="panel"><div class="prodrow"><span>ရောင်းရငွေ စုစုပေါင်း</span><b>${fmt(rev)} ကျပ်</b></div><div class="prodrow"><span>အမြတ် စုစုပေါင်း</span><b style="color:var(--teal)">${fmt(prof)} ကျပ်</b></div><div class="prodrow"><span>အမြတ်နှုန်း</span><b>${rev?Math.round(prof/rev*100):0}%</b></div></div><div class="panel"><h3>ပစ္စည်းအလိုက် အမြတ်</h3>${rows||'<div class="empty">ရောင်းအား မရှိသေးပါ</div>'}</div>`;
 }
 function openReport(){go('report');renderReport('month')}
+function toggleCartSheet(){document.querySelector('.cart').classList.toggle('open')}
 function backup(){localStorage.setItem('posLastBackup',Date.now());download(new Blob([JSON.stringify(db)],{type:'application/json'}),'buildmm-pos-backup.json')}
 function deleteSample(){const names=['သီးစုံအချဉ်ပေါင်း','ကြက်ခြေထောက်','အမဲခေါက်','ဝက်ခေါက်','ကြက်တောင်ပံ','၃မျိုးဆက် အိုးစိမ်ဗူး'];const found=db.products.filter(p=>names.includes(p.name));if(!found.length){toast('Sample ပစ္စည်း မရှိပါ');return}if(!confirm('Sample ပစ္စည်း '+found.length+' မျိုး ဖျက်မလား?'))return;db.products=db.products.filter(p=>!names.includes(p.name));save();render();toast('Sample ဖျက်ပြီးပြီ ✓')}
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}

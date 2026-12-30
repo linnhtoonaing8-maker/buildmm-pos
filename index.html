@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>BuildMM POS v4 — Online + ဆိုင် တစ်စနစ်တည်း</title>
 <meta name="theme-color" content="#0f1e3d">
-<link rel="stylesheet" href="style.css?v=20261230a">
+<link rel="stylesheet" href="style.css?v=20261230b">
 </head>
 <body>
 <div class="app">
@@ -14,15 +14,15 @@
   <div class="shop" id="sideShopName">Zuu ဆိုင်</div>
   <div class="shopsub">STORE LEDGER · YANGON</div>
   <nav class="nav" id="sideNav">
-    <div data-v=20261230a"dash" class="on">Dashboard</div>
-    <div data-v=20261230a"sell">ရောင်းရန်</div>
-    <div data-v=20261230a"orders">Online အော်ဒါများ <span class="badge" id="orderBadge">1</span></div>
-    <div data-v=20261230a"sales">ရောင်းမှတ်တမ်း</div>
-    <div data-v=20261230a"customers">Customer / အကြွေး</div>
-    <div data-v=20261230a"products">ပစ္စည်းများ</div>
-    <div data-v=20261230a"stock">Stock မှတ်တမ်း</div>
-    <div data-v=20261230a"closing">နေ့ပိတ် စာရင်း</div>
-    <div data-v=20261230a"data">ဒေတာ</div>
+    <div data-v=20261230b"dash" class="on">Dashboard</div>
+    <div data-v=20261230b"sell">ရောင်းရန်</div>
+    <div data-v=20261230b"orders">Online အော်ဒါများ <span class="badge" id="orderBadge">1</span></div>
+    <div data-v=20261230b"sales">ရောင်းမှတ်တမ်း</div>
+    <div data-v=20261230b"customers">Customer / အကြွေး</div>
+    <div data-v=20261230b"products">ပစ္စည်းများ</div>
+    <div data-v=20261230b"stock">Stock မှတ်တမ်း</div>
+    <div data-v=20261230b"closing">နေ့ပိတ် စာရင်း</div>
+    <div data-v=20261230b"data">ဒေတာ</div>
   </nav>
   <div class="user"><b>ဆိုင်ရှင်</b><small>ဆိုင်ရှင် · Main</small></div>
 </aside>
@@ -59,7 +59,7 @@
   <div class="sellwrap">
     <div class="grid" id="sellGrid"></div>
     <div class="cart">
-      <h3 style="font-size:16px;margin-bottom:4px">ဝယ်ယူစာရင်း</h3>
+      <h3 style="font-size:16px;margin-bottom:4px">ဝယ်ယူစာရင်း <span style="float:right;cursor:pointer" onclick="toggleCartSheet()">✕</span></h3>
       <div id="cartItems"><div class="empty">ပစ္စည်း နှိပ်ပြီး ထည့်ပါ</div></div>
       <label style="margin-top:10px">Customer (အကြွေးဆိုရင် ရွေးပါ)</label>
       <select id="selCustomer"><option value="">Customer မရွေး</option></select>
@@ -88,7 +88,7 @@
       <button class="btn red" style="margin-top:9px" onclick="checkout(true)">ကြွေးတင်မည်</button>
     </div>
   </div>
-  <div class="cartbar" id="cartBar" onclick="document.querySelector('.cart').scrollIntoView({behavior:'smooth'})">
+  <div class="cartbar" id="cartBar" onclick="toggleCartSheet()">
     <span id="cartBarText">၀ မျိုး · 0 ကျပ်</span><span class="cartbarbtn">ရှင်းမည် →</span>
   </div>
 </section>
@@ -304,14 +304,14 @@
 </div>
 
 <nav class="bottomnav" id="bottomNav">
-  <div data-v=20261230a"dash" class="on"><b>▦</b>Dashboard</div>
-  <div data-v=20261230a"sell"><b>＋</b>ရောင်း</div>
-  <div data-v=20261230a"orders"><b>▤</b>အော်ဒါ</div>
-  <div data-v=20261230a"sales"><b>▧</b>မှတ်တမ်း</div>
-  <div data-v=20261230a"customers"><b>◎</b>အကြွေး</div>
-  <div data-v=20261230a"products"><b>▥</b>ပစ္စည်း</div>
-  <div data-v=20261230a"stock"><b>▦</b>Stock</div>
-  <div data-v=20261230a"data"><b>⚙</b>ဒေတာ</div>
+  <div data-v=20261230b"dash" class="on"><b>▦</b>Dashboard</div>
+  <div data-v=20261230b"sell"><b>＋</b>ရောင်း</div>
+  <div data-v=20261230b"orders"><b>▤</b>အော်ဒါ</div>
+  <div data-v=20261230b"sales"><b>▧</b>မှတ်တမ်း</div>
+  <div data-v=20261230b"customers"><b>◎</b>အကြွေး</div>
+  <div data-v=20261230b"products"><b>▥</b>ပစ္စည်း</div>
+  <div data-v=20261230b"stock"><b>▦</b>Stock</div>
+  <div data-v=20261230b"data"><b>⚙</b>ဒေတာ</div>
 </nav>
 <div class="toast" id="toast"></div>
 
@@ -324,7 +324,7 @@
 </div>
 <div id="printArea"></div>
 
-<script src="app.js?v=20261230a"></script>
+<script src="app.js?v=20261230b"></script>
 
 <div id="loginOverlay" style="display:block;position:fixed;inset:0;background:#0f1e3d;z-index:200;overflow:auto;padding:34px 18px">
  <div style="max-width:380px;margin:0 auto;text-align:center;color:#fff">
@@ -349,6 +349,6 @@ function cloudLogin(){var m=document.getElementById('loginMsg');m.textContent='�
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="cloud.js?v=20261230a"></script>
+<script src="cloud.js?v=20261230b"></script>
 </body>
 </html>
