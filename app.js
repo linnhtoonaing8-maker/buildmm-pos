@@ -108,6 +108,7 @@ const fmt=n=>Math.round(n).toLocaleString('en-US');
 const todayKey=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let db=JSON.parse(localStorage.getItem('buildmmposv4')||'null');
+function normDb(){if(!db)return;['products','sales','customers','orders','onlineOrders','stockLog','closings','repayments','staff'].forEach(k=>{if(!Array.isArray(db[k]))db[k]=[]});db.settings=db.settings||{}}normDb();
 if(!db){
   db={products:[
     {id:1,name:'သီးစုံအချဉ်ပေါင်း',price:13500,cost:9000,stock:86,barcode:'8901111111111'},
@@ -367,7 +368,7 @@ function saveSettings(){
     address:document.getElementById('setAddress').value.trim(),footer:document.getElementById('setFooter').value.trim()||'ကျေးဇူးတင်ပါတယ်'};
   save();applySettings();toast('ဆိုင်အချက်အလက် သိမ်းပြီးပြီ ✓');
 }
-function render(){
+function render(){normDb();
   applySettings();renderBranchBar();
   const d=new Date();
   document.getElementById('todayLabel').textContent='ဒီနေ့ · '+d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
