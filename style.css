@@ -191,3 +191,7 @@ label{margin-bottom:4px}
 @media(max-width:820px){.sellwrap{grid-template-columns:1fr!important}.cart{position:static!important}}
 @media(max-width:820px){.cart{position:fixed!important;left:0;right:0;bottom:0;z-index:60;max-height:86vh;overflow:auto;border-radius:22px 22px 0 0;transform:translateY(105%);transition:transform .25s;box-shadow:0 -12px 40px rgba(15,30,61,.35)}.cart.open{transform:translateY(0)}}
 .main{padding-top:calc(16px + env(safe-area-inset-top))!important}
+
+#accountInfo .totalrow{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+#accountInfo .totalrow span{color:var(--mut);flex-shrink:0}
+#accountInfo .totalrow b{text-align:right;word-break:break-all}
