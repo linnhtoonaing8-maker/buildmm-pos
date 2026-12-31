@@ -129,6 +129,8 @@ if(!db.repayments)db.repayments=[];
 if(!db.staff)db.staff=[];
 let currentStaff=localStorage.getItem('posStaff')||null;
 function isOwner(){return currentStaff==='ဆိုင်ရှင်'}
+function pinHash(p){let h=5381;const t='buildmm'+p;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;return 'h'+h.toString(36)}
+function ownerOnly(){if(!isOwner()){toast('ဆိုင်ရှင်ပဲ လုပ်လို့ရတယ်');return false}return true}
 if(!db.settings)db.settings={shopName:db.shopName||'Zuu ဆိုင်',owner:'',phone:'',address:'',footer:'ကျေးဇူးတင်ပါတယ်'};
 /* --- Multi-branch: product.stock = main branch; branchStock={id:qty} others --- */
 function branches(){return (db.settings&&db.settings.branches&&db.settings.branches.length)?db.settings.branches:[{id:'main',name:'ဆိုင်မကြီး'}]}
@@ -407,8 +409,8 @@ function render(){normDb();
   renderCart();
   document.getElementById('orderList').innerHTML=db.onlineOrders.slice().reverse().map(o=>{
     const refused=db.onlineOrders.filter(x=>x.phone&&x.phone===o.phone&&x.status==='ငြင်း').length;
-    return `<div class="prodcard"><b>${esc(o.name||'အမည်မသိ')} · ${o.source}</b>${branches().length>1?' <span class="tag2">'+esc(branchName(saleBranch(o)))+'</span>':''}
-     <small>${o.items.map(i=>i.name+' ×'+i.qty).join(' · ')}${o.address?' · '+o.address:''}${o.phone?' · '+o.phone:''}</small>
+    return `<div class="prodcard"><b>${esc(o.name||'အမည်မသိ')} · ${esc(o.source)}</b>${branches().length>1?' <span class="tag2">'+esc(branchName(saleBranch(o)))+'</span>':''}
+     <small>${o.items.map(i=>esc(i.name)+' ×'+i.qty).join(' · ')}${o.address?' · '+esc(o.address):''}${o.phone?' · '+esc(o.phone):''}</small>
      <div class="prodrow"><b>ကျန်ငွေ ${fmt(o.total-o.deposit)} ကျပ်</b>
      <span class="${o.status==='ပို့ပြီး'?'tag':o.status==='ငြင်း'?'tag3':o.deposit>0?'tag':'tag2'}">${o.status!=='စောင့်'?o.status:o.deposit>0?'စရံရပြီး '+fmt(o.deposit)+(o.depMethod?' ('+o.depMethod+')':''):'စရံစောင့်'}</span></div>
      ${refused&&o.status==='စောင့်'?`<div style="margin-top:8px"><span class="tag3">COD ငြင်းဖူး ${refused} ကြိမ် — စရံကြိုတောင်းပါ</span></div>`:''}
@@ -861,12 +863,12 @@ function renderReport(range,br){
   const rows=Object.entries(by).sort((a,b)=>b[1].prof-a[1].prof).map(([n,v])=>`<div class="prodrow"><span>${esc(n)}<br><small>${v.qty} ခု · ရောင်းရ ${fmt(v.rev)}</small></span><b style="color:var(--teal)">${fmt(v.prof)} ကျပ်</b></div>`).join('');
   document.getElementById('reportBox').innerHTML=`<div class="panel"><div class="prodrow"><span>ရောင်းရငွေ စုစုပေါင်း</span><b>${fmt(rev)} ကျပ်</b></div><div class="prodrow"><span>အမြတ် စုစုပေါင်း</span><b style="color:var(--teal)">${fmt(prof)} ကျပ်</b></div>${creditTotal?`<div class="prodrow"><span>ကြွေးရောင်း (ငွေမဝင်သေး)</span><b>${fmt(creditTotal)} ကျပ်</b></div>`:''}<div class="prodrow"><span>အမြတ်နှုန်း</span><b>${rev?Math.round(prof/rev*100):0}%</b></div></div><div class="panel"><h3>ပစ္စည်းအလိုက် အမြတ်</h3>${rows||'<div class="empty">ရောင်းအား မရှိသေးပါ</div>'}</div>`;
 }
-function openReport(){go('report');renderReport('month')}
+function openReport(){if(!ownerOnly())return;go('report');renderReport('month')}
 function toggleCartSheet(){document.querySelector('.cart').classList.toggle('open')}
 function backup(){localStorage.setItem('posLastBackup',Date.now());download(new Blob([JSON.stringify(db)],{type:'application/json'}),'buildmm-pos-backup.json')}
-function deleteSample(){const names=['သီးစုံအချဉ်ပေါင်း','ကြက်ခြေထောက်','အမဲခေါက်','ဝက်ခေါက်','ကြက်တောင်ပံ','၃မျိုးဆက် အိုးစိမ်ဗူး'];const found=db.products.filter(p=>names.includes(p.name));if(!found.length){toast('Sample ပစ္စည်း မရှိပါ');return}if(!confirm('Sample ပစ္စည်း '+found.length+' မျိုး ဖျက်မလား?'))return;db.products=db.products.filter(p=>!names.includes(p.name));save();render();toast('Sample ဖျက်ပြီးပြီ ✓')}
+function deleteSample(){if(!ownerOnly())return;const names=['သီးစုံအချဉ်ပေါင်း','ကြက်ခြေထောက်','အမဲခေါက်','ဝက်ခေါက်','ကြက်တောင်ပံ','၃မျိုးဆက် အိုးစိမ်ဗူး'];const found=db.products.filter(p=>names.includes(p.name));if(!found.length){toast('Sample ပစ္စည်း မရှိပါ');return}if(!confirm('Sample ပစ္စည်း '+found.length+' မျိုး ဖျက်မလား?'))return;db.products=db.products.filter(p=>!names.includes(p.name));save();render();toast('Sample ဖျက်ပြီးပြီ ✓')}
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
-function restore(e){
+function restore(e){if(!ownerOnly())return;
   const f=e.target.files[0];if(!f)return;
   const r=new FileReader();
   r.onload=()=>{try{db=JSON.parse(r.result);save();render();toast('Restore ပြီးပြီ ✓')}catch(_){toast('File မှားနေတယ်')}};
@@ -910,17 +912,17 @@ function addStaff(){
  const n=document.getElementById('stName').value.trim(),pin=document.getElementById('stPin').value.trim();
  if(!n||pin.length!==4){toast('နာမည်နဲ့ PIN ၄ လုံး ထည့်ပါ');return}
  if(!db.staff)db.staff=[];
- if(db.staff.some(x=>x.pin===pin)){toast('ဒီ PIN သုံးပြီးသား — တခြား PIN ထားပါ');return}
- const br=document.getElementById('stBranch').value||null;db.staff.push({name:n,pin,branch:br});db.settings.staff=db.staff;document.getElementById('stName').value='';document.getElementById('stPin').value='';
+ if(db.staff.some(x=>x.pin===pinHash(pin)||x.pin===pin)){toast('ဒီ PIN သုံးပြီးသား — တခြား PIN ထားပါ');return}
+ const br=document.getElementById('stBranch').value||null;db.staff.push({name:n,pin:pinHash(pin),branch:br});db.settings.staff=db.staff;document.getElementById('stName').value='';document.getElementById('stPin').value='';
  save();render();toast(n+' ထည့်ပြီးပြီ ✓');
 }
-function delStaff(i){if(!confirm(db.staff[i].name+' ကို ဖျက်မလား?'))return;db.staff.splice(i,1);db.settings.staff=db.staff;save();render()}
+function delStaff(i){if(!ownerOnly())return;if(!confirm(db.staff[i].name+' ကို ဖျက်မလား?'))return;db.staff.splice(i,1);db.settings.staff=db.staff;save();render()}
 function switchStaff(){
  const pin=prompt('PIN ၄ လုံး ထည့်ပါ\n(ဆိုင်ရှင် PIN မထားရင် အလွတ်ထားပြီး OK နှိပ်ပါ)');
  if(pin===null)return;
  if(!pin){if(db.settings&&db.settings.ownerPin){toast('ဆိုင်ရှင် PIN ထည့်ပါ');return}currentStaff='ဆိုင်ရှင်'}
- else if(db.settings&&db.settings.ownerPin&&pin.trim()===db.settings.ownerPin){currentStaff='ဆိုင်ရှင်'}
- else{const x=(db.staff||[]).find(x=>x.pin===pin.trim());if(!x){toast('PIN မှားနေတယ်');return}currentStaff=x.name}
+ else if(db.settings&&db.settings.ownerPin&&pinHash(pin.trim())===db.settings.ownerPin||pin.trim()===db.settings.ownerPin){currentStaff='ဆိုင်ရှင်'}
+ else{const x=(db.staff||[]).find(x=>x.pin===pinHash(pin.trim())||x.pin===pin.trim());if(!x){toast('PIN မှားနေတယ်');return}currentStaff=x.name}
  localStorage.setItem('posStaff',currentStaff);
  const sb=staffBranch();if(sb){curBranch=sb;localStorage.setItem('posBranch',sb);cart={};orderCart={}}
  render();toast('အခု သုံးနေသူ: '+currentStaff+(sb?' · '+branchName(sb):''));
@@ -929,5 +931,5 @@ function switchStaff(){
 function setOwnerPin(){if(!isOwner()){toast('ဆိုင်ရှင်ပဲ သတ်မှတ်လို့ရတယ်');return}
  const pin=prompt('ဆိုင်ရှင် PIN ၄ လုံး သတ်မှတ်ပါ (ဖျက်ချင်ရင် အလွတ်ထား)');
  if(pin===null)return;if(pin&&pin.trim().length!==4){toast('PIN ၄ လုံး ထားပါ');return}
- db.settings.ownerPin=pin.trim()||null;save();render();toast(pin?'ဆိုင်ရှင် PIN သတ်မှတ်ပြီးပြီ ✓':'ဆိုင်ရှင် PIN ဖျက်ပြီးပြီ')}
+ db.settings.ownerPin=pin.trim()?pinHash(pin.trim()):null;save();render();toast(pin?'ဆိုင်ရှင် PIN သတ်မှတ်ပြီးပြီ ✓':'ဆိုင်ရှင် PIN ဖျက်ပြီးပြီ')}
 if('serviceWorker' in navigator)navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});if(window.caches)caches.keys().then(ks=>ks.forEach(k=>caches.delete(k))).catch(()=>{});
