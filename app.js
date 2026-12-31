@@ -464,7 +464,7 @@ function cartTotals(){
 }
 function renderCart(){
   const ids=Object.keys(cart),box=document.getElementById('cartItems');
-  if(!ids.length){box.innerHTML='<div class="empty">ပစ္စည်း နှိပ်ပြီး ထည့်ပါ</div>';document.getElementById('cartTotal').textContent='0 ကျပ်';return}
+  if(!ids.length){box.innerHTML='<div class="empty">ပစ္စည်း နှိပ်ပြီး ထည့်ပါ</div>';document.getElementById('cartTotal').textContent='0 ကျပ်';const cb0=document.getElementById('cartBarText');if(cb0)cb0.textContent='၀ မျိုး · 0 ကျပ်';document.querySelector('.cart')?.classList.remove('open');return}
   box.innerHTML=ids.map(id=>{const p=db.products.find(x=>x.id==id),q=cart[id];
     return `<div class="item"><span><b>${esc(p.name)}</b><small>${fmt(prodPrice(p))} × ${q}</small></span>
     <span class="qty"><button onclick="chg(${id},-1)">−</button><b>${q}</b><button onclick="chg(${id},1)">＋</button></span></div>`}).join('');
