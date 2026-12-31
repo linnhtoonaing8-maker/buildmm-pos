@@ -107,6 +107,14 @@ async function printCanvasNative(cv){
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 const todayKey=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* Phase 1: Website bridge orders (id 'web_ZUU-…', status 'ငွေစစ်ရန်') — view-only until Phase 2 Confirm */
+const isWebsiteOrder=o=>!!o&&(o.source==='Website'||String(o.id||'').startsWith('web_'));
+const isWebAwaiting=o=>isWebsiteOrder(o)&&o.status==='ငွေစစ်ရန်';
+const webPayLabel=m=>({deposit:'စရံ လွှဲထား',full_product:'ပစ္စည်းဖိုး အပြည့် လွှဲထား',full_all:'ပစ္စည်း + ပို့ခ အပြည့် လွှဲထား',bus_gate:'ကားဂိတ် ပို့ရန်'}[m]||m||'');
+const webDeliveryLabel=t=>({home:'အိမ်အရောက် ပို့ရန်',bus_gate:'ကားဂိတ် ချရန်',pickup:'ဆိုင်မှာ လာယူရန်'}[t]||'');
+const orderRemaining=o=>isWebsiteOrder(o)?(o.collectAmount!=null?o.collectAmount:Math.max(0,(o.total||0)-(o.paidClaimed||0))):(o.total||0)-(o.deposit||0);
+const webMapWarnings=o=>[...(Array.isArray(o.mappingWarnings)?o.mappingWarnings:[]),
+  ...(o.items||[]).filter(i=>i.mappingStatus&&!['mapped','ok','matched'].includes(String(i.mappingStatus).toLowerCase())).map(i=>(i.name||'ပစ္စည်း')+' — POS ပစ္စည်း မတွေ့')];
 let db=JSON.parse(localStorage.getItem('buildmmposv4')||'null');
 function normDb(){if(!db)return;['products','sales','customers','orders','onlineOrders','stockLog','closings','repayments','staff'].forEach(k=>{if(!Array.isArray(db[k]))db[k]=[]});db.settings=db.settings||{}}normDb();
 if(!db){
@@ -213,9 +221,13 @@ function barcodeHTML(code,unit){unit=unit||1;
 function openSheet(html){
   document.getElementById('sheetContent').innerHTML=html;
   document.getElementById('printArea').innerHTML=html;
+  const pb=document.querySelector('#sheetModal .btn.teal');if(pb)pb.style.display='';
   document.getElementById('sheetModal').style.display='flex';
 }
-function closeSheet(){document.getElementById('sheetModal').style.display='none'}
+function closeSheet(){document.getElementById('sheetModal').style.display='none';
+  /* clear sheet/print DOM so short-lived receipt URLs are never left sitting in the page */
+  document.getElementById('sheetContent').innerHTML='';document.getElementById('printArea').innerHTML='';
+  const pb=document.querySelector('#sheetModal .btn.teal');if(pb)pb.style.display='';}
 function printSheet(){window.print()}
 let labelProdId=null,labelSize='short';
 const LABEL_SIZES={short:{cols:4,unit:.62,label:'အတို'},medium:{cols:3,unit:.85,label:'အလတ်'},long:{cols:2,unit:1.15,label:'အရှည်'}};
@@ -336,7 +348,9 @@ function orderCanvas(o){
   if(o.deli)lines.push({t:'Deli ခ',r:fmt(o.deli),sz:26});
   lines.push({t:'စုစုပေါင်း',r:fmt(o.total),b:1,sz:28});
   if(o.deposit)lines.push({t:'စရံ ရပြီး'+(o.depMethod?' ('+o.depMethod+')':''),r:'-'+fmt(o.deposit),sz:26});
-  lines.push({t:'ကျန်ငွေ ကောက်ရန်',r:fmt(Math.max(0,o.total-(o.deposit||0))),b:1,sz:32});
+  /* claimed amount only while awaiting verification — after Confirm the verified deposit line above is the one that counts */
+  if(isWebAwaiting(o)&&o.paidClaimed>0)lines.push({t:'ငွေလွှဲထားသည်ဟု ပြောထား',r:'-'+fmt(o.paidClaimed),sz:26});
+  lines.push({t:'ကျန်ငွေ ကောက်ရန်',r:fmt(Math.max(0,orderRemaining(o))),b:1,sz:32});
   lines.push({t:'-'.repeat(34),c:1,sz:11});
   lines.push({t:st.footer||'ကျေးဇူးတင်ပါတယ်',c:1,sz:24});
   const cv=document.createElement('canvas');cv.width=W;cv.height=lines.length*lh+56;
@@ -348,7 +362,7 @@ function orderCanvas(o){
   return cv;
 }
 function printOrder(id){
-  const o=db.onlineOrders.find(v=>v.id===id);if(!o)return;
+  const o=db.onlineOrders.find(v=>String(v.id)===String(id));if(!o)return;
   if(isNativeApp()){printCanvasNative(orderCanvas(o));return}
   orderCanvas(o).toBlob(async blob=>{
     const file=new File([blob],'voucher.png',{type:'image/png'});
@@ -395,11 +409,11 @@ function render(){normDb();
     return `<div class="bar ${cls}"><i style="height:${Math.max(6,Math.round(v/max*92))}px"></i>${day}</div>`;
   }).join('');
   document.getElementById('dashOrders').innerHTML=db.onlineOrders.slice().reverse().slice(0,3).map(o=>
-    `<div class="item"><span><b>${esc(o.name||'အမည်မသိ')}</b><small>${o.items.map(i=>i.name+' ×'+i.qty).join(' · ')}</small></span><span class="${o.deposit>0?'tag':'tag2'}">${o.deposit>0?'စရံရပြီး':'စရံစောင့်'}</span></div>`).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ</div>';
+    `<div class="item"><span><b>${esc(o.name||'အမည်မသိ')}</b>${isWebsiteOrder(o)?' <span class="webbadge">🌐 Website</span>':''}<small>${(o.items||[]).map(i=>esc(i.name)+' ×'+esc(i.qty)).join(' · ')}</small></span><span class="${isWebAwaiting(o)?'tag2':o.status==='အတည်ပြုပြီး'?'tag':o.status==='ငွေမဝင်ပါ'?'tag3':o.deposit>0?'tag':'tag2'}">${isWebAwaiting(o)?'ငွေစစ်ရန်':o.status==='အတည်ပြုပြီး'||o.status==='ငွေမဝင်ပါ'?esc(o.status):o.deposit>0?'စရံရပြီး':'စရံစောင့်'}</span></div>`).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ</div>';
   const expSoon=db.products.filter(p=>p.expiry&&Math.ceil((new Date(p.expiry)-new Date(todayKey()))/86400000)<=7);
   document.getElementById('expiryWarn').innerHTML=expSoon.length?
    `<div style="background:#fef6e0;border:1.5px solid #f2d38a;border-radius:16px;padding:14px;font-size:14px;margin-bottom:14px;line-height:1.7">⚠️ <b>သက်တမ်းကုန်ခါနီး ${expSoon.length} မျိုး</b><br>${expSoon.map(p=>p.name+' — '+p.expiry).join(' · ')}</div>`:'';
-  const ob=document.getElementById('orderBadge');if(ob)ob.textContent=db.onlineOrders.filter(o=>o.status==='စောင့်').length;
+  const ob=document.getElementById('orderBadge');if(ob)ob.textContent=db.onlineOrders.filter(o=>o.status==='စောင့်'||o.status==='ငွေစစ်ရန်').length;
   const sold={};db.sales.filter(inCurBranch).forEach(s=>s.items.forEach(i=>sold[i.name]=(sold[i.name]||0)+i.qty));
   const top=Object.entries(sold).sort((a,b)=>b[1]-a[1]).slice(0,3);
   document.getElementById('dashTop').innerHTML=top.length?top.map(([n,q])=>`<div class="item"><span>${esc(n)}</span><b>${q} ခု</b></div>`).join(''):'<div class="empty">ဒီနေ့ အရောင်း မရှိသေးပါ</div>';
@@ -412,15 +426,35 @@ function render(){normDb();
   renderCart();
   document.getElementById('orderList').innerHTML=db.onlineOrders.slice().reverse().map(o=>{
     const refused=db.onlineOrders.filter(x=>x.phone&&x.phone===o.phone&&x.status==='ငြင်း').length;
-    return `<div class="prodcard"><b>${esc(o.name||'အမည်မသိ')} · ${esc(o.source)}</b>${branches().length>1?' <span class="tag2">'+esc(branchName(saleBranch(o)))+'</span>':''}
-     <small>${o.items.map(i=>esc(i.name)+' ×'+i.qty).join(' · ')}${o.address?' · '+esc(o.address):''}${o.phone?' · '+esc(o.phone):''}</small>
-     <div class="prodrow"><b>ကျန်ငွေ ${fmt(o.total-o.deposit)} ကျပ်</b>
-     <span class="${o.status==='ပို့ပြီး'?'tag':o.status==='ငြင်း'?'tag3':o.deposit>0?'tag':'tag2'}">${o.status!=='စောင့်'?o.status:o.deposit>0?'စရံရပြီး '+fmt(o.deposit)+(o.depMethod?' ('+o.depMethod+')':''):'စရံစောင့်'}</span></div>
+    const web=isWebsiteOrder(o),webWait=isWebAwaiting(o),mapWarn=web?webMapWarnings(o):[];
+    const idArg=esc(JSON.stringify(o.id)); /* string-ID safe: 'web_ZUU-…' stays quoted, manual numeric id stays numeric */
+    const webDetail=web?`<div class="webdetail">
+       <span>အော်ဒါနံပါတ်: ${esc(String(o.id||'').replace(/^web_/,''))}</span>
+       ${o.paidClaimed!=null?`<span>ငွေလွှဲထားသည်ဟု ပြောထား: <b>${fmt(o.paidClaimed)} ကျပ်</b></span>`:''}
+       ${o.status==='အတည်ပြုပြီး'?`<span>အတည်ပြုပြီး စရံ: <b>${fmt(o.deposit||0)} ကျပ်${o.depMethod?' ('+esc(o.depMethod)+')':''}</b></span>`:''}
+       <span>ကောက်ခံရန်: <b>${fmt(orderRemaining(o))} ကျပ်</b></span>
+       ${o.paymentMethod?`<span>ငွေပေးချေမှု: ${esc(webPayLabel(o.paymentMethod))}</span>`:''}
+       ${o.township?`<span>မြို့နယ်: ${esc(o.township)}</span>`:''}
+       ${o.busGate?`<span>ကားဂိတ်: ${esc(o.busGate)}</span>`:''}
+       ${!o.busGate&&webDeliveryLabel(o.deliveryType)?`<span>ပို့ရန်: ${esc(webDeliveryLabel(o.deliveryType))}</span>`:''}
+      </div>`:'' ;
+    return `<div class="prodcard"><div class="orderhead"><b>${esc(o.name||'အမည်မသိ')}${web?'':' · '+esc(o.source||'')}</b>${web?'<span class="webbadge">🌐 Website</span>':''}${branches().length>1?'<span class="tag2">'+esc(branchName(saleBranch(o)))+'</span>':''}</div>
+     <small>${(o.items||[]).map(i=>esc(i.name)+' ×'+esc(i.qty)).join(' · ')}${o.address?' · '+esc(o.address):''}${o.phone?' · '+esc(o.phone):''}</small>
+     ${webDetail}
+     ${mapWarn.length?`<div class="webwarn">⚠️ POS ပစ္စည်း ချိတ်ဆက်မှု စစ်ရန်: ${mapWarn.map(w=>esc(w)).join(' · ')}</div>`:''}
+     <div class="prodrow"><b>${web?'ကောက်ခံရန် ကျန်ငွေ':'ကျန်ငွေ'} ${fmt(orderRemaining(o))} ကျပ်</b>
+     <span class="${o.status==='ပို့ပြီး'||o.status==='အတည်ပြုပြီး'?'tag':o.status==='ငြင်း'||o.status==='ငွေမဝင်ပါ'?'tag3':webWait?'tag2':o.deposit>0?'tag':'tag2'}">${webWait?'ငွေစစ်ရန်':o.status!=='စောင့်'?esc(o.status):o.deposit>0?'စရံရပြီး '+fmt(o.deposit)+(o.depMethod?' ('+esc(o.depMethod)+')':''):'စရံစောင့်'}</span></div>
      ${refused&&o.status==='စောင့်'?`<div style="margin-top:8px"><span class="tag3">COD ငြင်းဖူး ${refused} ကြိမ် — စရံကြိုတောင်းပါ</span></div>`:''}
-     <div style="display:flex;gap:8px;margin-top:11px"><button class="minibtn" style="flex:1;padding:11px" onclick="printOrder(${o.id})">🖨 ဘောင်ချာ ထုတ်မည်</button></div>
-     ${o.status==='စောင့်'?`<div style="display:flex;gap:8px;margin-top:8px">
-       <button class="minibtn" style="flex:1;padding:11px" onclick="orderStatus(${o.id},'ပို့ပြီး')">ပို့ပြီး ✓</button>
-       <button class="minibtn danger" style="flex:1;padding:11px" onclick="orderStatus(${o.id},'ငြင်း')">COD ငြင်း</button></div>`:''}
+     <div style="display:flex;gap:8px;margin-top:11px"><button class="minibtn" style="flex:1;padding:11px" onclick="printOrder(${idArg})">🖨 ဘောင်ချာ ထုတ်မည်</button></div>
+     ${webWait?(isOwner()?`<div class="webacts">
+       <button class="minibtn" onclick="viewWebReceipt(${idArg})">🧾 စရံပြေစာ ကြည့်မည်</button>
+       <button class="minibtn webok" onclick="openWebConfirm(${idArg})">✅ အတည်ပြုမယ်</button>
+       <button class="minibtn danger" onclick="askWebPaymentFailed(${idArg})">❌ ငွေမဝင်ပါ</button></div>`
+       :`<div class="webnote">ဆိုင်ရှင်ပဲ စရံစစ်ပြီး အတည်ပြုနိုင်တယ်</div>`)
+       :o.status==='စောင့်'?`<div style="display:flex;gap:8px;margin-top:8px">
+       <button class="minibtn" style="flex:1;padding:11px" onclick="orderStatus(${idArg},'ပို့ပြီး')">ပို့ပြီး ✓</button>
+       <button class="minibtn danger" style="flex:1;padding:11px" onclick="orderStatus(${idArg},'ငြင်း')">COD ငြင်း</button></div>`:''}
+     ${web&&o.websiteSync?`<div class="websync">Website sync: ${esc({pending:'စောင့်နေဆဲ',synced:'ပြီးပြီ ✓',failed:'မရသေး'}[o.websiteSync.status]||o.websiteSync.status||'')}</div>`:''}
     </div>`}).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ — အောက်က ခလုတ်နဲ့ ထည့်ပါ</div>';
   renderOrderGrid();
   const fd=document.getElementById('filterDate').value;
@@ -702,7 +736,8 @@ function saveOrder(){
   save();go('orders');toast('အော်ဒါ သိမ်းပြီးပြီ · Stock လျှော့ပြီ ✓');
 }
 function orderStatus(id,status){
-  const o=db.onlineOrders.find(x=>x.id===id);if(!o)return;
+  const o=db.onlineOrders.find(x=>String(x.id)===String(id));if(!o)return;
+  if(isWebsiteOrder(o)){toast('Website အော်ဒါ — ✅ အတည်ပြုမယ် / ❌ ငွေမဝင်ပါ ခလုတ်ပဲ သုံးပါ');return} /* Website orders never take the manual path */
   if(status==='ငြင်း'){
     if(!confirm('COD ငြင်းတာ သေချာလား? Stock ပြန်တိုးမယ်'+(o.deposit>0?'\n⚠️ စရံ '+fmt(o.deposit)+' ကျပ် ပြန်ပေးရန် မမေ့ပါနဲ့':'')))return;
     o.items.forEach(i=>{if(i.productId){const p=db.products.find(x=>x.id===i.productId);if(p){addStockOf(p,i.qty,saleBranch(o));logStock(p,i.qty,'ပြင်','COD ငြင်း — stock ပြန်ဝင်',saleBranch(o))}}});
@@ -713,12 +748,211 @@ function orderStatus(id,status){
    db.sales.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items:o.items,subtotal:o.total,discount:0,total:o.total,profit:o.total-cost,pay:'ရော',split:{cash:bal,kpay:0,wave:0,credit:0},cust:null,staff:currentStaff,onlineOrder:o.id,branch:branchName(saleBranch(o)),branchId:saleBranch(o)});}
   save();render();toast(status==='ပို့ပြီး'?'ပို့ပြီး မှတ်ပြီ ✓':'ငြင်းတာ မှတ်ပြီ · Stock ပြန်တိုးပြီ');
 }
+/* ================= Phase 2 (TEST): Website order Confirm / payment-failed =================
+   Accounting mirrors manual online orders so nothing double-counts:
+   - verified paid lives on the order as deposit/depMethod (closeTotals buckets it by method),
+   - the sale record carries the full total/profit once, its split.cash is ONLY the collect balance.
+   Adapters (wired by the bridge later, both optional):
+   - window.posBridgeReceipt(orderNo) -> short-lived URL string, or {url|signedUrl|receiptUrl|imageUrl, ocrSummary|ocr|summary}
+   - window.posBridgeStatusSync(payload) -> may return a promise; local Confirm never waits on it. */
+const webOrderNo=o=>String((o&&o.id)||'').replace(/^web_/,'');
+const webSaleId=o=>'web_sale_'+webOrderNo(o);
+function webDepMethod(o){const t=String((o&&o.transferType)||'').toLowerCase();
+  if(t.includes('kpay')||t.includes('kbz'))return 'KPay';
+  if(t.includes('wave'))return 'WavePay';
+  return 'ငွေသား'}
+function resolveWebItems(o){
+  const errors=[],lines=[],need=new Map();
+  const items=Array.isArray(o.items)?o.items:[];
+  if(!items.length)errors.push('ပစ္စည်း မပါပါ');
+  items.forEach(it=>{
+    const label=(it&&(it.posName||it.posProductName||it.name))||'ပစ္စည်း';
+    const qty=Number(it&&it.qty);
+    if(!Number.isInteger(qty)||qty<=0){errors.push(label+' — အရေအတွက် မမှန်ပါ');return}
+    const codes=[it.sku,it.barcode,it.posSku,it.posBarcode]
+      .filter(v=>v!=null&&String(v).trim()!=='').map(v=>String(v).trim());
+    let matches=codes.length?db.products.filter(p=>codes.some(c=>
+      (p.sku!=null&&String(p.sku).trim()===c)||(p.barcode!=null&&String(p.barcode).trim()===c))):[];
+    if(!matches.length){const nm=String(it.posName||it.posProductName||it.name||'').trim();
+      if(nm)matches=db.products.filter(p=>p.name===nm)} /* exact POS name only, never fuzzy */
+    if(matches.length!==1){errors.push(label+(matches.length
+      ?' — POS ပစ္စည်း အများကြီး တူနေတယ်'
+      :' — POS ပစ္စည်း မတွေ့ပါ (sku/barcode/နာမည် စစ်ပါ)'));return}
+    const p=matches[0];
+    if(!(Number(p.cost)>0)){errors.push(p.name+' — အရင်းဈေး မသတ်မှတ်ရသေးပါ');return}
+    const price=it.price!=null?Number(it.price):Number(p.price);
+    if(!Number.isFinite(price)||price<0){errors.push(p.name+' — ရောင်းဈေး မမှန်ပါ');return}
+    lines.push({item:it,product:p,qty,price,cost:Number(p.cost)});
+    need.set(p,(need.get(p)||0)+qty);
+  });
+  need.forEach((q,p)=>{if(stockOf(p,'main')<q)
+    errors.push(p.name+' — ဆိုင်မကြီး stock မလုံလောက် (လက်ကျန် '+stockOf(p,'main')+'၊ လိုတာ '+q+')')});
+  return {ok:!errors.length,errors,lines,itemsCost:lines.reduce((a,l)=>a+l.cost*l.qty,0)};
+}
+function queueWebsiteSync(o,action,extra){
+  const now=Date.now();
+  o.websiteSync={action,orderNo:webOrderNo(o),status:'pending',queuedAt:now,...(extra||{})};
+  save();render(); /* intent is persisted on the order first; network can never block or undo local state */
+  const fn=(typeof window!=='undefined')?window.posBridgeStatusSync:null;
+  if(typeof fn!=='function')return; /* stays 'pending' in the order doc for the bridge to pick up */
+  const payload={action,orderNo:webOrderNo(o),orderId:o.id,status:o.status,
+    deposit:o.deposit||0,collectAmount:o.collectAmount!=null?o.collectAmount:orderRemaining(o),queuedAt:now};
+  const mark=(ok,err)=>{if(!o.websiteSync||o.websiteSync.queuedAt!==now)return;
+    o.websiteSync.status=ok?'synced':'failed';
+    o.websiteSync[ok?'syncedAt':'failedAt']=Date.now();
+    if(!ok)o.websiteSync.error=String((err&&err.message)||err||'sync failed').slice(0,200);
+    save();render()};
+  try{const r=fn(payload);
+    if(r&&typeof r.then==='function')r.then(()=>mark(true),e=>mark(false,e));
+    else if(r===false)mark(false,'adapter returned false');
+    else mark(true);
+  }catch(e){mark(false,e)}
+}
+function confirmWebsiteOrder(id,verifiedInput){
+  const o=db.onlineOrders.find(x=>String(x.id)===String(id));
+  if(!o)return {ok:false,error:'အော်ဒါ မတွေ့ပါ'};
+  if(!ownerOnly())return {ok:false,error:'ဆိုင်ရှင်ပဲ အတည်ပြုနိုင်တယ်'};
+  if(curBranchId()!=='main')return {ok:false,error:'ဆိုင်မကြီးမှာပဲ အတည်ပြုနိုင်တယ် — အပေါ်မှာ ဆိုင်မကြီး ရွေးပါ'};
+  if(!isWebAwaiting(o))return {ok:false,error:'ငွေစစ်ရန် အခြေအနေမှာ မရှိတော့ပါ'};
+  if(o.confirmedAt||o.saleRecorded||o.stockDeducted||db.sales.some(s=>String(s.id)===webSaleId(o)))
+    return {ok:false,error:'ဒီအော်ဒါ အတည်ပြုပြီးသား မှတ်တမ်း ရှိနေတယ် — နှစ်ခါ မလုပ်ပါ'};
+  const total=Number(o.total);
+  if(!Number.isFinite(total)||total<0)return {ok:false,error:'စုစုပေါင်း ပမာဏ မမှန်ပါ'};
+  const totalR=Math.round(total);
+  const verified=verifiedInput==null||verifiedInput===''?Number(o.paidClaimed||0):Number(verifiedInput);
+  if(!Number.isFinite(verified)||verified<0||verified>totalR)
+    return {ok:false,error:'အတည်ပြုငွေက 0 နဲ့ '+fmt(totalR)+' ကြားပဲ ဖြစ်ရမယ်'};
+  const res=resolveWebItems(o);
+  if(!res.ok)return {ok:false,error:res.errors.join('\n'),errors:res.errors}; /* blocked: zero partial changes */
+  /* every check passed — mutate exactly once */
+  const now=Date.now(),verifiedPaid=Math.round(verified);
+  const collect=Math.max(0,totalR-verifiedPaid);
+  const depMethod=verifiedPaid>0?webDepMethod(o):'';
+  res.lines.forEach(l=>{addStockOf(l.product,-l.qty,'main');
+    logStock(l.product,-l.qty,'အော်ဒါ','Website '+webOrderNo(o),'main')});
+  o.total=totalR;o.status='အတည်ပြုပြီး';
+  o.deposit=verifiedPaid;o.depMethod=depMethod;o.depositTs=now;o.collectAmount=collect;
+  o.stockState='deducted';o.stockDeducted=true;o.saleRecorded=true;
+  o.confirmedAt=now;o.confirmedBy=currentStaff;
+  o.branchId='main';o.branch=branchName('main');
+  const sale={id:webSaleId(o),ts:now,day:todayKey(),
+    time:new Date(now).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),
+    items:res.lines.map(l=>({name:l.product.name,qty:l.qty,price:l.price,cost:l.cost,productId:l.product.id})),
+    subtotal:totalR,discount:0,total:totalR,profit:totalR-res.itemsCost, /* delivery fee sits in total, as manual orders */
+    pay:'ရော',split:{cash:collect,kpay:0,wave:0,credit:0}, /* split = collect only; deposit counted via order */
+    cust:null,staff:currentStaff,source:'Website',onlineOrder:o.id,orderNo:webOrderNo(o),
+    deposit:verifiedPaid,depMethod,collectAmount:collect,branch:branchName('main'),branchId:'main'};
+  db.sales.push(sale);
+  queueWebsiteSync(o,'confirmed',{verifiedPaid,collectAmount:collect});
+  return {ok:true,sale,order:o};
+}
+function failWebsiteOrder(id){
+  const o=db.onlineOrders.find(x=>String(x.id)===String(id));
+  if(!o)return {ok:false,error:'အော်ဒါ မတွေ့ပါ'};
+  if(!ownerOnly())return {ok:false,error:'ဆိုင်ရှင်ပဲ လုပ်နိုင်တယ်'};
+  if(!isWebAwaiting(o))return {ok:false,error:'ငွေစစ်ရန် အခြေအနေမှာ မရှိတော့ပါ'};
+  if(o.confirmedAt||o.saleRecorded||o.stockDeducted)
+    return {ok:false,error:'အတည်ပြုပြီးသား အော်ဒါကို ငွေမဝင်ပါ လုပ်လို့မရပါ'};
+  o.status='ငွေမဝင်ပါ';o.deposit=0;o.depMethod='';o.collectAmount=0;
+  o.paymentFailedAt=Date.now();o.paymentFailedBy=currentStaff;
+  /* no stock, no sale, no auto-blacklist */
+  queueWebsiteSync(o,'payment_failed',{verifiedPaid:0,collectAmount:0});
+  return {ok:true,order:o};
+}
+function openWebSheet(html){openSheet(html);
+  const pa=document.getElementById('printArea');if(pa)pa.innerHTML='';
+  const pb=document.querySelector('#sheetModal .btn.teal');if(pb)pb.style.display='none'}
+function openWebConfirm(id){
+  if(!ownerOnly())return;
+  const o=db.onlineOrders.find(x=>String(x.id)===String(id));if(!o)return;
+  if(curBranchId()!=='main'){toast('ဆိုင်မကြီးမှာပဲ အတည်ပြုနိုင်တယ် — အပေါ်မှာ ဆိုင်မကြီး ရွေးပါ');return}
+  if(!isWebAwaiting(o)){toast('ငွေစစ်ရန် အခြေအနေမှာ မရှိတော့ပါ');return}
+  const totalR=Math.round(Number(o.total)||0);
+  const claim=Number(o.paidClaimed||0);
+  const def=Math.min(totalR,Math.max(0,Number.isFinite(claim)?claim:0));
+  const res=resolveWebItems(o);
+  const idArg=esc(JSON.stringify(o.id));
+  const rows=res.lines.map(l=>`<div class="webrow"><span>${esc(l.product.name)} ×${l.qty}<br><small>ဆိုင်မကြီး လက်ကျန် ${stockOf(l.product,'main')}</small></span><b>${fmt(l.price*l.qty)}</b></div>`).join('');
+  openWebSheet(`<div class="webconfirm"><h3>✅ Website အော်ဒါ အတည်ပြုမယ်</h3>
+   <div class="webrow"><span>အော်ဒါနံပါတ်</span><b>${esc(webOrderNo(o))}</b></div>
+   <div class="webrow"><span>Customer</span><b>${esc(o.name||'အမည်မသိ')}${o.phone?' · '+esc(o.phone):''}</b></div>
+   ${rows}
+   ${o.deli?`<div class="webrow"><span>Deli ခ</span><b>${fmt(o.deli)}</b></div>`:''}
+   <div class="webrow"><span>စုစုပေါင်း</span><b>${fmt(totalR)} ကျပ်</b></div>
+   <div class="webrow"><span>ငွေလွှဲထားသည်ဟု ပြောထား</span><b>${fmt(claim)} ကျပ် (${esc(webDepMethod(o))})</b></div>
+   ${res.ok?`<label style="margin-top:14px">စစ်ပြီး အတည်ပြုငွေ (ကျပ်)</label>
+   <input id="webVerifiedPaid" type="number" min="0" max="${totalR}" step="1" value="${def}" oninput="webCollectPreview(${totalR})">
+   <div class="webrow"><span>ကောက်ခံရန် ကျန်ငွေ</span><b id="webCollectPreview">${fmt(totalR-def)} ကျပ်</b></div>
+   <button class="btn" onclick="submitWebConfirm(${idArg})">✅ အတည်ပြုမယ် — stock လျှော့၊ အရောင်း မှတ်မယ်</button>`
+   :`<div class="webwarn">⚠️ အတည်ပြုလို့မရသေးပါ:<br>${res.errors.map(e=>esc(e)).join('<br>')}</div>`}
+   </div>`);
+}
+function webCollectPreview(totalR){
+  const inp=document.getElementById('webVerifiedPaid'),el=document.getElementById('webCollectPreview');
+  if(!inp||!el)return;
+  const v=Number(inp.value);
+  el.textContent=fmt(Math.max(0,totalR-(Number.isFinite(v)?v:0)))+' ကျပ်';
+}
+function submitWebConfirm(id){
+  const inp=document.getElementById('webVerifiedPaid');
+  const r=confirmWebsiteOrder(id,inp?inp.value:null);
+  if(!r.ok){toast(r.error);return} /* modal stays open so the amount/mapping can be fixed */
+  closeSheet();
+  toast('အတည်ပြုပြီးပြီ ✓ ကောက်ခံရန် '+fmt(r.order.collectAmount)+' ကျပ်');
+}
+function askWebPaymentFailed(id){
+  if(!ownerOnly())return;
+  const o=db.onlineOrders.find(x=>String(x.id)===String(id));if(!o)return;
+  if(!isWebAwaiting(o)){toast('ငွေစစ်ရန် အခြေအနေမှာ မရှိတော့ပါ');return}
+  if(!confirm('ငွေမဝင်ပါ လို့ မှတ်မလား?\nWebsite အော်ဒါ '+webOrderNo(o)+'\nStock မလျှော့ပါ၊ အရောင်း မမှတ်ပါ။'))return;
+  const r=failWebsiteOrder(id);
+  toast(r.ok?'ငွေမဝင်ပါ မှတ်ပြီးပြီ':r.error);
+}
+function webOcrHtml(ocr){
+  if(ocr==null||ocr==='')return '';
+  if(typeof ocr!=='object')
+    return `<div class="webocr"><b>OCR အကျဉ်း</b><div>${esc(ocr)}</div></div>`;
+  const flat=Object.entries(ocr).filter(([,v])=>v!=null&&typeof v!=='object');
+  const nested=Object.entries(ocr).filter(([,v])=>v!=null&&typeof v==='object');
+  return `<div class="webocr"><b>OCR အကျဉ်း</b>
+   ${flat.map(([k,v])=>`<div class="webrow"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}
+   ${nested.length?`<pre>${esc(JSON.stringify(Object.fromEntries(nested),null,2))}</pre>`:''}</div>`;
+}
+async function viewWebReceipt(id){
+  if(!ownerOnly())return;
+  const o=db.onlineOrders.find(x=>String(x.id)===String(id));
+  if(!o||!isWebsiteOrder(o)){toast('Website အော်ဒါ မတွေ့ပါ');return}
+  const orderNo=webOrderNo(o);
+  const fn=(typeof window!=='undefined')?window.posBridgeReceipt:null;
+  if(typeof fn!=='function'){
+    openWebSheet(`<h3>🧾 စရံပြေစာ</h3><p class="webmsg">Website ချိတ်ဆက်မှု မသတ်မှတ်ရသေးပါ — စရံပြေစာ ကြည့်လို့မရသေးပါ။<br><small>posBridgeReceipt adapter မရှိသေးပါ</small></p>`);
+    return;
+  }
+  openWebSheet('<h3>🧾 စရံပြေစာ</h3><p class="webmsg">ပြေစာ ဆွဲနေပါတယ်…</p>');
+  try{
+    const r=await fn(orderNo);
+    const url=typeof r==='string'?r:(r&&(r.url||r.signedUrl||r.receiptUrl||r.imageUrl))||'';
+    const ocr=r&&typeof r==='object'?(r.ocrSummary!=null?r.ocrSummary:r.ocr!=null?r.ocr:r.summary):null;
+    let safeUrl='';
+    try{const u=new URL(url);if(u.protocol==='https:'||u.protocol==='http:')safeUrl=u.href}catch(e){}
+    if(!safeUrl){openWebSheet('<h3>🧾 စရံပြေစာ</h3><p class="webmsg">ပြေစာ ပုံ မရပါ — Website ဘက်က link မပေးပါ။</p>');return}
+    /* short-lived URL lives only in this sheet's DOM — never written to db/localStorage, cleared on close */
+    openWebSheet(`<h3>🧾 စရံပြေစာ · ${esc(orderNo)}</h3>
+     <img class="webreceipt" src="${esc(safeUrl)}" alt="စရံပြေစာ">
+     <div><a href="${esc(safeUrl)}" target="_blank" rel="noopener">ပုံ အပြည့် ကြည့်မည်</a></div>
+     ${webOcrHtml(ocr)}`);
+  }catch(e){
+    openWebSheet(`<h3>🧾 စရံပြေစာ</h3><p class="webmsg">ပြေစာ ဆွဲမရပါ — ${esc((e&&e.message)||'လိုင်း စစ်ပါ')}</p>`);
+  }
+}
 function lastCloseTs(){const cs=db.closings.filter(c=>branches().length<2||(c.branchId||'main')===curBranchId());return cs.length?cs[cs.length-1].ts:0}
 function closeTotals(){
   const from=lastCloseTs();
   const t={cash:0,kpay:0,wave:0,credit:0,repayCash:0,repayOther:0,count:0};
   (db.onlineOrders||[]).forEach(o=>{
-    if((o.ts||0)<=from||!(o.deposit>0)||o.status==='ငြင်း'||!inCurBranch(o))return;
+    /* deposit counted once here (by depMethod); the matching sale split carries only the collect balance.
+       Website deposits are verified at Confirm time, so date them by depositTs, not order creation ts. */
+    if(((o.depositTs||o.ts)||0)<=from||!(o.deposit>0)||o.status==='ငြင်း'||o.status==='ငွေမဝင်ပါ'||!inCurBranch(o))return;
     if(o.depMethod==='KPay')t.kpay+=o.deposit;
     else if(o.depMethod==='WavePay')t.wave+=o.deposit;
     else t.cash+=o.deposit;

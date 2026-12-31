@@ -195,3 +195,28 @@ label{margin-bottom:4px}
 #accountInfo .totalrow{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
 #accountInfo .totalrow span{color:var(--mut);flex-shrink:0}
 #accountInfo .totalrow b{text-align:right;word-break:break-all}
+
+/* Phase 1: Website bridge order card (TEST) */
+.orderhead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.webbadge{background:#e0ecff;color:var(--blue);border-radius:999px;padding:4px 11px;font-size:11px;font-weight:800;white-space:nowrap}
+.webdetail{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:9px;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.webdetail b{font-size:13px}
+.webwarn{background:var(--amber);border:1.5px solid #f2d38a;border-radius:12px;padding:9px 11px;font-size:13px;margin-top:9px;line-height:1.6;overflow-wrap:anywhere}
+.webnote{margin-top:8px;border:1.5px dashed var(--line);border-radius:12px;padding:10px;text-align:center;font-size:13px;font-weight:700;color:var(--mut)}
+.prodrow{flex-wrap:wrap;gap:8px}
+.prodcard{overflow-wrap:anywhere}
+
+/* Phase 2 (TEST): Website confirm / payment-failed / receipt */
+.webacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.webacts .minibtn{flex:1 1 30%;padding:11px 6px}
+.webacts .webok{color:var(--teald)}
+.websync{margin-top:8px;font-size:12px;color:var(--mut)}
+.webconfirm{text-align:left}
+.webconfirm h3,.sheet h3{text-align:center;margin:4px 0 12px}
+.webrow{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.webrow span{color:var(--mut);min-width:0}
+.webrow b{text-align:right;overflow-wrap:anywhere}
+.webmsg{line-height:1.8;font-size:15px;margin:10px 0}
+.webreceipt{max-width:100%;border-radius:12px;margin:12px 0}
+.webocr{text-align:left;margin-top:14px;font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.webocr pre{white-space:pre-wrap;font-size:12px;background:#f7f9fc;border-radius:10px;padding:10px;margin-top:8px}

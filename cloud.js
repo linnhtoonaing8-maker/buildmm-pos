@@ -65,8 +65,9 @@ function startListeners(uid){
     if(ch.type==='removed'){db[col]=db[col].filter((it,i)=>itemKey(col,it,i)!==ch.doc.id);delete cloudCache[key];changed=true}
     else if(cloudCache[key]!==JSON.stringify(ch.doc.data())){
      cloudCache[key]=JSON.stringify(ch.doc.data());
+     const data=ch.doc.data();if(col==='onlineOrders'&&data.id==null)data.id=ch.doc.id; /* bridge doc: keep string id 'web_ZUU-…' */
      const idx=db[col].findIndex((it,i)=>itemKey(col,it,i)===ch.doc.id);
-     if(idx>=0)db[col][idx]=ch.doc.data();else db[col].push(ch.doc.data());
+     if(idx>=0)db[col][idx]=data;else db[col].push(data);
      changed=true;
     }
    });
@@ -85,7 +86,7 @@ async function cloudPull(uid){
    const assembled=emptyDb();assembled.settings=meta.data().settings;assembled.updatedAt=meta.data().updatedAt||0;
    for(const col of COLLECTIONS){
     const snap=await base.collection(col).get();
-    snap.forEach(d=>{assembled[col].push(d.data());cloudCache[col+'/'+d.id]=JSON.stringify(d.data())});
+    snap.forEach(d=>{const data=d.data();if(col==='onlineOrders'&&data.id==null)data.id=d.id;assembled[col].push(data);cloudCache[col+'/'+d.id]=JSON.stringify(d.data())});
    }
    db=assembled;
    if(local){for(const col of COLLECTIONS){const ids=new Set(db[col].map((it,i)=>itemKey(col,it,i)));
@@ -123,7 +124,10 @@ async function cloudPushNow(){
       pendingCache[key]=json}
    });
   });
-  Object.keys(cloudCache).forEach(key=>{if(!seen.has(key)){db.settings=db.settings||{};db.settings.deletedKeys=[...new Set([...(db.settings.deletedKeys||[]),key])].slice(-500);const[col,id]=key.split('/');ops.push(b=>b.delete(base.collection(col).doc(id)));pendingCache[key]=null}});
+  /* Website bridge orders are owned by the bridge, not this POS: never sweep-delete onlineOrders/web_*,
+     even if a stale local copy has not seen them yet. Also drop any such key recorded before this guard. */
+  if(db.settings&&Array.isArray(db.settings.deletedKeys))db.settings.deletedKeys=db.settings.deletedKeys.filter(k=>!String(k).startsWith('onlineOrders/web_'));
+  Object.keys(cloudCache).forEach(key=>{if(key.startsWith('onlineOrders/web_'))return;if(!seen.has(key)){db.settings=db.settings||{};db.settings.deletedKeys=[...new Set([...(db.settings.deletedKeys||[]),key])].slice(-500);const[col,id]=key.split('/');ops.push(b=>b.delete(base.collection(col).doc(id)));pendingCache[key]=null}});
   for(let i=0;i<ops.length;i+=400){
    const batch=firebase.firestore().batch();
    ops.slice(i,i+400).forEach(op=>op(batch));
@@ -150,3 +154,24 @@ async function writeRegistry(u){try{const ref=firebase.firestore().collection('r
  if(Date.now()>paidUntil){const o=document.getElementById('loginOverlay');o.style.display='block';
   document.getElementById('loginMsg').textContent='အခမဲ့စမ်းသုံးချိန် ကုန်သွားပြီ — လစဉ်ကြေး သွင်းပြီး ဆက်သုံးပါ။ ဆက်သွယ်ရန် BuildMM';}
  }catch(e){}}
+
+/* Website bridge adapter — deployed pos-bridge Edge Function.
+   Sends fresh Firebase ID token; bridge verifies uid == POS_SHOP_UID.
+   Receipt URL returned is transient: app.js renders it, never persists. */
+window.POS_BRIDGE_URL=window.POS_BRIDGE_URL||'https://ewnrzzuaruwotwkpchkm.supabase.co/functions/v1/pos-bridge';
+async function posBridgeCall(payload){
+ if(!window.POS_BRIDGE_URL)throw new Error('Website ချိတ်ဆက်မှု မသတ်မှတ်ရသေးပါ');
+ if(!cloudUser||dbOwner!==cloudUser.uid)throw new Error('POS account ဝင်ထားမှ ရမယ်');
+ const token=await cloudUser.getIdToken();
+ const res=await fetch(window.POS_BRIDGE_URL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload)});
+ const data=await res.json().catch(()=>({}));
+ if(!res.ok)throw new Error(data.error||('Bridge error '+res.status));
+ return data;
+}
+window.posBridgeReceipt=async orderNo=>{
+ const d=await posBridgeCall({action:'receipt',orderNo});
+ return {url:d.url,ocrSummary:d.receiptCheck,paidAmount:d.paidAmount,transferType:d.transferType,expiresIn:d.expiresIn};
+};
+window.posBridgeStatusSync=async payload=>{
+ return posBridgeCall({action:'status',orderNo:payload.orderNo,result:payload.action,verifiedPaid:payload.verifiedPaid,confirmedAt:payload.confirmedAt||payload.queuedAt});
+};
