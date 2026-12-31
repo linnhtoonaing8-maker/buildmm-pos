@@ -540,7 +540,7 @@ function payCredit(id){
   const t=prompt('ဘယ်လိုဆပ်တာလဲ? 1=ငွေသား 2=KPay 3=WavePay','1');
   const pay=t==='2'?'KPay':t==='3'?'WavePay':'ငွေသား';
   c.credit=Math.max(0,c.credit-a);
-  db.repayments.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),name:c.name,amount:a,pay});
+  db.repayments.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),name:c.name,amount:a,pay,branchId:curBranchId()});
   save();render();toast('ဆပ်ပြီးပြီ ('+pay+') · ကျန် '+fmt(c.credit)+' ကျပ်');
 }
 function expiryTag(p){
@@ -702,7 +702,7 @@ function orderStatus(id,status){
     if(!confirm('COD ငြင်းတာ သေချာလား? Stock ပြန်တိုးမယ်'+(o.deposit>0?'\n⚠️ စရံ '+fmt(o.deposit)+' ကျပ် ပြန်ပေးရန် မမေ့ပါနဲ့':'')))return;
     o.items.forEach(i=>{if(i.productId){const p=db.products.find(x=>x.id===i.productId);if(p){addStockOf(p,i.qty,saleBranch(o));logStock(p,i.qty,'ပြင်','COD ငြင်း — stock ပြန်ဝင်',saleBranch(o))}}});
   }
-  o.status=status;
+  o.status=status;if(status==='ငြင်း'&&o.deposit>0)o.depositToReturn=o.deposit;
   if(status==='ပို့ပြီး'&&!o.saleRecorded){o.saleRecorded=true;const bal=Math.max(0,o.total-(o.deposit||0));
    const cost=o.items.reduce((a,i)=>a+(i.cost||0)*i.qty,0);
    db.sales.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items:o.items,subtotal:o.total,discount:0,total:o.total,profit:o.total-cost,pay:'ရော',split:{cash:bal,kpay:0,wave:0,credit:0},cust:null,staff:currentStaff,onlineOrder:o.id,branch:branchName(saleBranch(o)),branchId:saleBranch(o)});}
@@ -713,7 +713,7 @@ function closeTotals(){
   const from=lastCloseTs();
   const t={cash:0,kpay:0,wave:0,credit:0,repayCash:0,repayOther:0,count:0};
   (db.onlineOrders||[]).forEach(o=>{
-    if((o.ts||0)<=from||!(o.deposit>0)||!inCurBranch(o))return;
+    if((o.ts||0)<=from||!(o.deposit>0)||o.status==='ငြင်း'||!inCurBranch(o))return;
     if(o.depMethod==='KPay')t.kpay+=o.deposit;
     else if(o.depMethod==='WavePay')t.wave+=o.deposit;
     else t.cash+=o.deposit;
@@ -728,7 +728,7 @@ function closeTotals(){
     else if(x.pay==='ကြွေး')t.credit+=x.total;
   });
   db.repayments.forEach(r=>{
-    if(r.ts<=from)return;
+    if(r.ts<=from||(r.branchId&&branches().length>1&&r.branchId!==curBranchId()))return;
     if(r.pay==='ငွေသား')t.repayCash+=r.amount;else t.repayOther+=r.amount;
   });
   t.expected=t.cash+t.repayCash;
@@ -854,11 +854,12 @@ function renderReport(range,br){
   if(bf){bf.style.display=branches().length>1?'flex':'none';
    bf.innerHTML=[['all','ဆိုင်ခွဲ အားလုံး'],['cur',branchName(curBranchId())+' ပဲ']].map(([v,l])=>`<button class="btn2" style="flex:1;${reportBranch===v?'background:var(--navy);color:#fff':''}" onclick="renderReport(null,'${v}')">${l}</button>`).join('')}
   const sales=db.sales.filter(x=>(range==='all'?true:range==='month'?x.day.startsWith(mk):x.day===todayKey())&&(reportBranch==='all'||saleBranch(x)===curBranchId()));
-  const rev=sales.reduce((a,x)=>a+x.total,0),prof=sales.reduce((a,x)=>a+(x.profit||0),0);
+  const paid=sales.filter(x=>x.pay!=='ကြွေး');const creditTotal=sales.filter(x=>x.pay==='ကြွေး').reduce((a,x)=>a+x.total,0);
+  const rev=paid.reduce((a,x)=>a+x.total,0),prof=paid.reduce((a,x)=>a+(x.profit||0),0);
   const by={};
-  sales.forEach(x=>(x.items||[]).forEach(i=>{const k=i.name;by[k]=by[k]||{qty:0,rev:0,prof:0};by[k].qty+=i.qty;by[k].rev+=i.price*i.qty;by[k].prof+=(i.price-(i.cost||0))*i.qty}));
+  paid.forEach(x=>{const sign=x.isReturn?-1:1,disc=1-(x.discount||0)/100;(x.items||[]).forEach(i=>{const k=i.name;by[k]=by[k]||{qty:0,rev:0,prof:0};by[k].qty+=sign*i.qty;by[k].rev+=sign*i.price*i.qty*disc;by[k].prof+=sign*(i.price*disc-(i.cost||0))*i.qty})});
   const rows=Object.entries(by).sort((a,b)=>b[1].prof-a[1].prof).map(([n,v])=>`<div class="prodrow"><span>${esc(n)}<br><small>${v.qty} ခု · ရောင်းရ ${fmt(v.rev)}</small></span><b style="color:var(--teal)">${fmt(v.prof)} ကျပ်</b></div>`).join('');
-  document.getElementById('reportBox').innerHTML=`<div class="panel"><div class="prodrow"><span>ရောင်းရငွေ စုစုပေါင်း</span><b>${fmt(rev)} ကျပ်</b></div><div class="prodrow"><span>အမြတ် စုစုပေါင်း</span><b style="color:var(--teal)">${fmt(prof)} ကျပ်</b></div><div class="prodrow"><span>အမြတ်နှုန်း</span><b>${rev?Math.round(prof/rev*100):0}%</b></div></div><div class="panel"><h3>ပစ္စည်းအလိုက် အမြတ်</h3>${rows||'<div class="empty">ရောင်းအား မရှိသေးပါ</div>'}</div>`;
+  document.getElementById('reportBox').innerHTML=`<div class="panel"><div class="prodrow"><span>ရောင်းရငွေ စုစုပေါင်း</span><b>${fmt(rev)} ကျပ်</b></div><div class="prodrow"><span>အမြတ် စုစုပေါင်း</span><b style="color:var(--teal)">${fmt(prof)} ကျပ်</b></div>${creditTotal?`<div class="prodrow"><span>ကြွေးရောင်း (ငွေမဝင်သေး)</span><b>${fmt(creditTotal)} ကျပ်</b></div>`:''}<div class="prodrow"><span>အမြတ်နှုန်း</span><b>${rev?Math.round(prof/rev*100):0}%</b></div></div><div class="panel"><h3>ပစ္စည်းအလိုက် အမြတ်</h3>${rows||'<div class="empty">ရောင်းအား မရှိသေးပါ</div>'}</div>`;
 }
 function openReport(){go('report');renderReport('month')}
 function toggleCartSheet(){document.querySelector('.cart').classList.toggle('open')}
