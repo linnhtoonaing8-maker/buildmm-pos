@@ -598,7 +598,7 @@ function cancelEdit(){
 function deleteProduct(id){
   const p=db.products.find(x=>x.id===id);
   if(!confirm(p.name+' ကို ဖျက်မှာ သေချာလား?'))return;
-  db.products=db.products.filter(x=>x.id!==id);delete cart[id];
+  logStock(p,-stockOf(p),'ဖျက်','ပစ္စည်း ဖျက်လိုက်တယ်');db.products=db.products.filter(x=>x.id!==id);delete cart[id];
   save();render();toast('ဖျက်ပြီးပြီ');
 }
 let orderCart={},pasteItems=[],orderSource='TikTok',payAll=false,depositMode='none';
