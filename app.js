@@ -662,7 +662,7 @@ function parsePaste(){
       const iname=m[1].trim(),qty=(m[4]!==undefined)?+m[2]:1,price=+(m[4]||m[2]).replace(/,/g,'');
       const clean=iname.replace(/ဗူးသေး|ဗူးကြီး|ထုပ်/g,'');
       const prod=db.products.find(p=>iname.includes(p.name)||p.name.includes(clean));
-      pasteItems.push({name:iname,qty,price:qty>0?Math.round(price/qty):price,productId:prod?prod.id:null});
+      pasteItems.push({name:iname,qty,price:qty>0?Math.round(price/qty):price,cost:prod?(prod.cost||0):0,productId:prod?prod.id:null});
       return;
     }
     if(!name){name=line;return}
@@ -678,7 +678,7 @@ function parsePaste(){
 }
 function saveOrder(){
   const items=[];
-  Object.keys(orderCart).forEach(id=>{const p=db.products.find(x=>x.id==id);items.push({name:p.name,qty:orderCart[id],price:prodPrice(p),productId:p.id})});
+  Object.keys(orderCart).forEach(id=>{const p=db.products.find(x=>x.id==id);items.push({name:p.name,qty:orderCart[id],price:prodPrice(p),cost:p.cost||0,productId:p.id})});
   pasteItems.forEach(i=>items.push(i));
   if(!items.length){toast('ပစ္စည်း အရင် ရွေးပါ');return}
   const deli=+document.getElementById('oDeli').value||0;
@@ -705,7 +705,7 @@ function orderStatus(id,status){
   o.status=status;
   if(status==='ပို့ပြီး'&&!o.saleRecorded){o.saleRecorded=true;const bal=Math.max(0,o.total-(o.deposit||0));
    const cost=o.items.reduce((a,i)=>a+(i.cost||0)*i.qty,0);
-   db.sales.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items:o.items,subtotal:bal,discount:0,total:bal,profit:bal-Math.max(0,cost-(o.deposit||0)),pay:'ငွေသား',split:null,cust:null,staff:currentStaff,onlineOrder:o.id,branch:branchName(saleBranch(o)),branchId:saleBranch(o)});}
+   db.sales.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items:o.items,subtotal:o.total,discount:0,total:o.total,profit:o.total-cost,pay:'ရော',split:{cash:bal,kpay:0,wave:0,credit:0},cust:null,staff:currentStaff,onlineOrder:o.id,branch:branchName(saleBranch(o)),branchId:saleBranch(o)});}
   save();render();toast(status==='ပို့ပြီး'?'ပို့ပြီး မှတ်ပြီ ✓':'ငြင်းတာ မှတ်ပြီ · Stock ပြန်တိုးပြီ');
 }
 function lastCloseTs(){const cs=db.closings.filter(c=>branches().length<2||(c.branchId||'main')===curBranchId());return cs.length?cs[cs.length-1].ts:0}
