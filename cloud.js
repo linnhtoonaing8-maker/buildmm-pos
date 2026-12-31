@@ -89,7 +89,7 @@ async function cloudPull(uid){
    }
    db=assembled;
    if(local){for(const col of COLLECTIONS){const ids=new Set(db[col].map((it,i)=>itemKey(col,it,i)));
-    (local[col]||[]).forEach((it,i)=>{if(!ids.has(itemKey(col,it,i)))db[col].push(it)})}}
+    (local[col]||[]).forEach((it,i)=>{const k=itemKey(col,it,i);if(!ids.has(k)&&!((db.settings||{}).deletedKeys||[]).includes(col+'/'+k))db[col].push(it)})}}
    persistLocal();render();await cloudPushNow();toast('Cloud data ဆွဲယူပြီးပြီ ✓')
   }else{
    const old=await base.get();
@@ -109,7 +109,7 @@ async function cloudPushNow(){
   const base=firebase.firestore().collection('shops').doc(uid);
   const ops=[];
   ops.push(b=>b.set(base.collection('meta').doc('settings'),{settings:db.settings||{},updatedAt:db.updatedAt||Date.now()}));
-  const seen=new Set();
+  const seen=new Set();const pendingCache={};
   COLLECTIONS.forEach(col=>{
    (db[col]||[]).forEach((item,i)=>{
     const id=itemKey(col,item,i),key=col+'/'+id,json=JSON.stringify(item);
@@ -120,14 +120,16 @@ async function cloudPushNow(){
        ops.push(b=>b.set(base.collection(col).doc(id),{...copy,stock:firebase.firestore.FieldValue.increment(delta)},{merge:true}));
       }catch(e){ops.push(b=>b.set(base.collection(col).doc(id),item))}}
       else ops.push(b=>b.set(base.collection(col).doc(id),item));
-      cloudCache[key]=json}
+      pendingCache[key]=json}
    });
   });
+  Object.keys(cloudCache).forEach(key=>{if(!seen.has(key)){db.settings=db.settings||{};db.settings.deletedKeys=[...new Set([...(db.settings.deletedKeys||[]),key])].slice(-500);const[col,id]=key.split('/');ops.push(b=>b.delete(base.collection(col).doc(id)));pendingCache[key]=null}});
   for(let i=0;i<ops.length;i+=400){
    const batch=firebase.firestore().batch();
    ops.slice(i,i+400).forEach(op=>op(batch));
    await batch.commit();
   }
+  Object.entries(pendingCache).forEach(([k,v])=>{if(v===null)delete cloudCache[k];else cloudCache[k]=v});
   if(st)st.textContent='Cloud: သိမ်းပြီးပြီ ✓ '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
  }catch(e){if(st)st.textContent='Cloud: လိုင်းမရသေးဘူး — ပြန်ရရင် အလိုအလျောက် တက်မယ်';console.log('cloud push',e)}
 }
