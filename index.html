@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>BuildMM POS v4 — Online + ဆိုင် တစ်စနစ်တည်း</title>
 <meta name="theme-color" content="#0f1e3d">
-<link rel="stylesheet" href="style.css?v=20261231g">
+<link rel="stylesheet" href="style.css?v=20261231h">
 </head>
 <body>
 <div class="app">
@@ -264,7 +264,12 @@
 
 <section class="view" id="v-data">
   <div class="head"><div><div class="lbl">DATA</div><h1>ဒေတာ</h1></div></div>
-  <div class="panel" style="margin-top:14px"><h3 style="margin-bottom:11px">ဆိုင်အချက်အလက်</h3>
+  <div class="panel" style="margin-top:14px"><h3 style="margin-bottom:11px">👤 Account အချက်အလက်</h3><div id="accountInfo"></div>
+    <button class="btn2" onclick="sendPasswordReset()">စကားဝှက် ချိန်းရန် Email ပို့မည်</button>
+    <p style="font-size:13px;color:var(--mut);line-height:1.7">နှိပ်ရင် account email ဆီ password reset link ပို့မယ်။ Password ကိုယ်တိုင်ကို Settings ထဲမှာ မပြပါ။</p>
+    <button class="btn2" onclick="cloudLogout()">အကောင့်က ထွက်မည်</button>
+  </div>
+  <div class="panel"><h3 style="margin-bottom:11px">ဆိုင်အချက်အလက်</h3>
     <label>ဆိုင်အမည်</label><input id="setShopName" placeholder="ဥပမာ — Zuu ဆိုင်">
     <div class="formrow">
       <div><label>ဆိုင်ရှင်</label><input id="setOwner" placeholder="နာမည်"></div>
@@ -296,7 +301,6 @@
     <button class="btn2" onclick="document.getElementById('restore').click()">Backup ပြန်ထည့်မည်</button>
     <button class="btn2" onclick="deleteSample()">Sample ပစ္စည်း ဖျက်မည်</button>
     <div id="syncStatus" style="font-size:13px;color:var(--mut);margin:10px 0">Cloud: ချိတ်ထားတယ် ✓</div>
-    <button class="btn2" onclick="cloudLogout()">အကောင့်က ထွက်မည်</button>
     <input type="file" id="restore" accept=".json" style="display:none" onchange="restore(event)">
   </div>
 </section>
@@ -324,7 +328,7 @@
 </div>
 <div id="printArea"></div>
 
-<script src="app.js?v=20261231g"></script>
+<script src="app.js?v=20261231h"></script>
 
 <div id="loginOverlay" style="display:block;position:fixed;inset:0;background:#0f1e3d;z-index:200;overflow:auto;padding:34px 18px">
  <div style="max-width:380px;margin:0 auto;text-align:center;color:#fff">
@@ -349,6 +353,6 @@ function cloudLogin(){var m=document.getElementById('loginMsg');m.textContent='�
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="cloud.js?v=20261231g"></script>
+<script src="cloud.js?v=20261231h"></script>
 </body>
 </html>

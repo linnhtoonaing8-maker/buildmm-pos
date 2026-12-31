@@ -158,7 +158,10 @@ function delBranch(id){if(id==='main'){toast('ဆိုင်မကြီး ဖ
  (db.staff||[]).forEach(x=>{if(x.branch===id)x.branch=null});db.settings.staff=db.staff;
  if(curBranch===id){curBranch='main';localStorage.setItem('posBranch','main')}
  save();render();toast('ဆိုင်ခွဲ ဖျက်ပြီးပြီ')}
-function renderBranchBar(){
+function renderAccount(){const el=document.getElementById('accountInfo');if(!el)return;const u=(typeof cloudUser!=='undefined')?cloudUser:null;const created=u&&u.metadata&&u.metadata.creationTime?new Date(u.metadata.creationTime).toLocaleDateString('en-GB'):'—';
+ el.innerHTML=[['Account Email',u?u.email:'—'],['ဆိုင်အမည်',(db.settings||{}).shopName||'—'],['လက်ရှိ ဆိုင်ခွဲ',branchName(curBranchId())],['Account ဖွင့်ရက်',created],['Cloud',u?'ချိတ်ထားတယ် ✓':'မချိတ်ထားပါ']].map(([k,v])=>`<div class="totalrow"><span>${k}</span><b>${esc(v)}</b></div>`).join('')}
+async function sendPasswordReset(){if(!ownerOnly())return;const u=cloudUser;if(!u||!u.email){toast('Account မဝင်ထားပါ');return}if(!confirm(u.email+' ဆီ password reset link ပို့မလား?'))return;try{await firebase.auth().sendPasswordResetEmail(u.email);toast('Email ပို့ပြီးပြီ ✓')}catch(e){toast('Email ပို့မရဘူး — လိုင်း စစ်ပါ')}}
+function renderBranchBar(){renderAccount();
  const bar=document.getElementById('branchBar');if(!bar)return;
  const bs=branches();
  bar.style.display=bs.length>1?'flex':'none';

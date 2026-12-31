@@ -135,6 +135,7 @@ async function cloudPushNow(){
 }
 function cloudPush(){if(!cloudUser||dbOwner!==cloudUser.uid)return;clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudPushNow,1200)}
 async function cloudLogout(){
+ if(typeof ownerOnly==='function'&&!ownerOnly())return;
  if(!confirm('အကောင့်က ထွက်မလား?'))return;
  stopListeners();cloudCache={};cloudReady=false;cloudUser=null;dbOwner=null;
  db=sampleDb('Zuu ဆိုင်');render();
