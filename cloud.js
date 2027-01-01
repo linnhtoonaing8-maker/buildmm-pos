@@ -14,7 +14,7 @@ function sampleDb(shop){const d=emptyDb(shop);d.products=[
 function persistLocal(){if(dbOwner){localStorage.setItem('buildmmposv4:'+dbOwner,JSON.stringify(db));localStorage.setItem('buildmmposv4_owner',dbOwner)}}
 function stopListeners(){cloudUnsubs.forEach(f=>{try{f()}catch(e){}});cloudUnsubs=[]}
 try{
- if(localStorage.getItem('buildmmposv4_owner')&&db&&db.onlineOrders)document.getElementById('loginOverlay').style.display='none';
+ if(localStorage.getItem('buildmmposv4_owner')&&db&&db.onlineOrders&&db.onlineOrders.length)document.getElementById('loginOverlay').style.display='none';
  firebase.initializeApp(firebaseConfig);
  firebase.firestore().enablePersistence({synchronizeTabs:true}).catch(()=>{});
  firebase.auth().onAuthStateChanged(async u=>{
@@ -22,7 +22,7 @@ try{
   document.getElementById('loginOverlay').style.display=u?'none':'block';
   if(!u){dbOwner=null;db=sampleDb('Zuu ဆိုင်');render();return}
   if(cloudRegistering)return;
-  cloudReady=true;await cloudPull(u.uid);writeRegistry(u);
+  await cloudPull(u.uid);cloudReady=true;render();writeRegistry(u);
  });
 }catch(e){document.getElementById('loginMsg').textContent='Cloud ချိတ်မရဘူး — လိုင်း စစ်ပြီး ပြန်ဖွင့်ပါ'}
 function loginErr(e){document.getElementById('loginMsg').textContent=e.code==='auth/invalid-credential'?'Email/စကားဝှက် မှားနေတယ်':e.code==='auth/email-already-in-use'?'ဒီ Email နဲ့ အကောင့်ရှိပြီးသား — ဝင်မည် နှိပ်ပါ':e.code==='auth/weak-password'?'စကားဝှက် အနည်းဆုံး ၆ လုံး ထားပါ':(e.code==='auth/invalid-email'||e.code==='auth/missing-email')?'Email ထည့်ပါ (ဥပမာ — shop@gmail.com)':e.code==='auth/missing-password'?'စကားဝှက် ထည့်ပါ':'မအောင်မြင်ဘူး — လိုင်း စစ်ကြည့်ပါ'}
