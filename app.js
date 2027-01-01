@@ -362,17 +362,17 @@ function orderCanvas(o){
   lines.push({t:'ကျန်ငွေ',r:fmt(collect)+' ကျပ်',sz:27});
   lines.push({box:collect,prodRemain,deliRemain});
   lines.push({t:'ကျေးဇူးတင်ပါတယ်',c:1,sz:25});
-  const H=lines.reduce((a,l)=>a+(l.box!=null?150:l.dash||l.solid?28:l.wrap?92:46),70);
+  const H=lines.reduce((a,l)=>a+(l.box!=null?172:l.dash||l.solid?28:l.wrap?92:46),70);
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;
   const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';x.strokeStyle='#000';
   let y=52;lines.forEach(ln=>{
     if(ln.dash){if(x.setLineDash)x.setLineDash([8,7]);x.lineWidth=2;x.beginPath();x.moveTo(pad,y-14);x.lineTo(W-pad,y-14);x.stroke();if(x.setLineDash)x.setLineDash([]);y+=28;return}
     if(ln.solid){x.lineWidth=3;x.beginPath();x.moveTo(pad,y-14);x.lineTo(W-pad,y-14);x.stroke();y+=28;return}
-    if(ln.box!=null){x.lineWidth=4;if(x.strokeRect)x.strokeRect(pad,y-32,W-pad*2,128);
+    if(ln.box!=null){x.lineWidth=4;if(x.strokeRect)x.strokeRect(pad,y-32,W-pad*2,150);
       x.textAlign='center';x.font='bold 25px sans-serif';x.fillText('Deli ကောက်ခံရမည့်ငွေ',W/2,y+8);
       x.font='bold 52px sans-serif';x.fillText(fmt(ln.box)+' ကျပ်',W/2,y+62);
       x.font='bold 26px sans-serif';x.fillText('ပစ္စည်းကျန် '+fmt(ln.prodRemain||0)+' + Deli ခ '+fmt(ln.deliRemain||0),W/2,y+100);
-      y+=150;return}
+      y+=172;return}
     x.font='bold '+(ln.sz||27)+'px sans-serif';
     if(ln.wrap&&x.measureText){const maxW=W-pad*2-(ln.r?x.measureText(ln.r).width+18:0);const words=String(ln.t).split(/\s+/);let cur='';const rows=[];
       words.forEach(w=>{const t=cur?cur+' '+w:w;if(x.measureText(t).width>maxW&&cur){rows.push(cur);cur=w}else cur=t});if(cur)rows.push(cur);
