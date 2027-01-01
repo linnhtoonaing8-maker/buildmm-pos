@@ -369,7 +369,6 @@ function orderCanvas(o){
     if(ln.box!=null){x.lineWidth=4;if(x.strokeRect)x.strokeRect(pad,y-32,W-pad*2,128);
       x.textAlign='center';x.font='bold 25px sans-serif';x.fillText('Deli ကောက်ခံရမည့်ငွေ',W/2,y+8);
       x.font='bold 52px sans-serif';x.fillText(fmt(ln.box)+' ကျပ်',W/2,y+68);
-      if(ln.box===0){x.font='bold 27px sans-serif';x.fillText('ငွေ မကောက်ပါနှင့်',W/2,y+108)}
       y+=150;return}
     x.font='bold '+(ln.sz||27)+'px sans-serif';
     if(ln.wrap&&x.measureText){const maxW=W-pad*2-(ln.r?x.measureText(ln.r).width+18:0);const words=String(ln.t).split(/\s+/);let cur='';const rows=[];

@@ -1,5 +1,5 @@
-const CACHE='buildmm-pos-20270101j';
-const ASSETS=['./','index.html','style.css?v=20270101j','app.js?v=20270101j','cloud.js?v=20270101j'];
+const CACHE='buildmm-pos-20270101k';
+const ASSETS=['./','index.html','style.css?v=20270101k','app.js?v=20270101k','cloud.js?v=20270101k'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
