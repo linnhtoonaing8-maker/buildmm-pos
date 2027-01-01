@@ -372,19 +372,26 @@ function printOrder(id){
   },'image/png');
 }
 
+
+function dayStartMin(){const v=(db.settings&&db.settings.businessDayStart)||'06:00';const m=/^(\d{1,2}):(\d{2})$/.exec(v);return m?Math.min(1439,+m[1]*60+ +m[2]):360}
+function orderTs(o){const t=+(o.ts||o.createdAt||0);return Number.isFinite(t)&&t>0?t:0}
+function businessDayKey(ts){const d=new Date(ts+ (6*60+30-dayStartMin())*60000);return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')}
+function orderSeqList(){const asc=db.onlineOrders.slice().sort((a,b)=>orderTs(a)-orderTs(b));const counts={};const seq=new Map();asc.forEach(o=>{const k=businessDayKey(orderTs(o));counts[k]=(counts[k]||0)+1;seq.set(o,{seq:counts[k],day:k})});return asc.slice().reverse().map(o=>({o,seq:seq.get(o).seq,day:seq.get(o).day,count:counts[seq.get(o).day]}))}
+function orderTimeLabel(o){const t=orderTs(o);return t?new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Yangon'}):''}
+function dayLabel(k){const d=new Date(k+'T12:00:00Z');return d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}
 function paidToday(){return db.sales.filter(s=>s.day===todayKey()&&s.pay!=='ကြွေး'&&inCurBranch(s))}
 function applySettings(){
   const st=db.settings;
   document.getElementById('sideShopName').textContent=st.shopName||'BuildMM POS';
   document.getElementById('dashShopName').textContent=st.shopName||'BuildMM POS';
-  const f={setShopName:st.shopName,setOwner:st.owner,setPhone:st.phone,setAddress:st.address,setFooter:st.footer};
+  const f={setShopName:st.shopName,setOwner:st.owner,setPhone:st.phone,setAddress:st.address,setFooter:st.footer,setDayStart:st.businessDayStart||'06:00'};
   Object.keys(f).forEach(id=>{const el=document.getElementById(id);if(el&&document.activeElement!==el)el.value=f[id]||''});
 }
 function saveSettings(){
   const prev=db.settings||{};
   db.settings={staff:prev.staff,ownerPin:prev.ownerPin,branches:prev.branches,shopName:document.getElementById('setShopName').value.trim()||'BuildMM POS',
     owner:document.getElementById('setOwner').value.trim(),phone:document.getElementById('setPhone').value.trim(),
-    address:document.getElementById('setAddress').value.trim(),footer:document.getElementById('setFooter').value.trim()||'ကျေးဇူးတင်ပါတယ်'};
+    address:document.getElementById('setAddress').value.trim(),footer:document.getElementById('setFooter').value.trim()||'ကျေးဇူးတင်ပါတယ်',businessDayStart:(document.getElementById('setDayStart')||{}).value||prev.businessDayStart||'06:00'};
   save();applySettings();toast('ဆိုင်အချက်အလက် သိမ်းပြီးပြီ ✓');
 }
 function render(){normDb();
@@ -408,7 +415,7 @@ function render(){normDb();
     const cls=i===6?'hot':(v===max?'navy':'');
     return `<div class="bar ${cls}"><i style="height:${Math.max(6,Math.round(v/max*92))}px"></i>${day}</div>`;
   }).join('');
-  document.getElementById('dashOrders').innerHTML=db.onlineOrders.slice().reverse().slice(0,3).map(o=>
+  document.getElementById('dashOrders').innerHTML=orderSeqList().slice(0,3).map(x=>x.o).map(o=>
     `<div class="item"><span><b>${esc(o.name||'အမည်မသိ')}</b>${isWebsiteOrder(o)?' <span class="webbadge">🌐 Website</span>':''}<small>${(o.items||[]).map(i=>esc(i.name)+' ×'+esc(i.qty)).join(' · ')}</small></span><span class="${isWebAwaiting(o)?'tag2':o.status==='အတည်ပြုပြီး'?'tag':o.status==='ငွေမဝင်ပါ'?'tag3':o.deposit>0?'tag':'tag2'}">${isWebAwaiting(o)?'ငွေစစ်ရန်':o.status==='အတည်ပြုပြီး'||o.status==='ငွေမဝင်ပါ'?esc(o.status):o.deposit>0?'စရံရပြီး':'စရံစောင့်'}</span></div>`).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ</div>';
   const expSoon=db.products.filter(p=>p.expiry&&Math.ceil((new Date(p.expiry)-new Date(todayKey()))/86400000)<=7);
   document.getElementById('expiryWarn').innerHTML=expSoon.length?
@@ -424,7 +431,7 @@ function render(){normDb();
   sel.innerHTML='<option value="">Customer မရွေး</option>'+db.customers.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
   sel.value=cur;
   renderCart();
-  document.getElementById('orderList').innerHTML=db.onlineOrders.slice().reverse().map(o=>{
+  let _lastDay='';document.getElementById('orderList').innerHTML=orderSeqList().map(({o,seq,day,count})=>{const dayHead=day!==_lastDay?(_lastDay=day,`<div class="dayhead"><b>📅 ${dayLabel(day)}</b><span class="daycount">အော်ဒါ ${count} ခု</span><i></i></div>`):'';
     const refused=db.onlineOrders.filter(x=>x.phone&&x.phone===o.phone&&x.status==='ငြင်း').length;
     const web=isWebsiteOrder(o),webWait=isWebAwaiting(o),mapWarn=web?webMapWarnings(o):[];
     const idArg=esc(JSON.stringify(o.id)); /* string-ID safe: 'web_ZUU-…' stays quoted, manual numeric id stays numeric */
@@ -438,7 +445,7 @@ function render(){normDb();
        ${o.busGate?`<span>ကားဂိတ်: ${esc(o.busGate)}</span>`:''}
        ${!o.busGate&&webDeliveryLabel(o.deliveryType)?`<span>ပို့ရန်: ${esc(webDeliveryLabel(o.deliveryType))}</span>`:''}
       </div>`:'' ;
-    return `<div class="prodcard"><div class="orderhead"><b>${esc(o.name||'အမည်မသိ')}${web?'':' · '+esc(o.source||'')}</b>${web?'<span class="webbadge">🌐 Website</span>':''}${branches().length>1?'<span class="tag2">'+esc(branchName(saleBranch(o)))+'</span>':''}</div>
+    return dayHead+`<div class="prodcard ordercard"><div class="ordertop"><div class="seqbox"><small>နံပါတ်</small><b>${seq}</b></div><div class="ordermain"><div class="orderhead"><b>${esc(o.name||'အမည်မသိ')}${web?'':' · '+esc(o.source||'')}</b>${web?'<span class="webbadge">🌐 Website</span>':''}${branches().length>1?'<span class="tag2">'+esc(branchName(saleBranch(o)))+'</span>':''}${orderTimeLabel(o)?'<span class="ordertime">'+orderTimeLabel(o)+'</span>':''}</div>
      <small>${(o.items||[]).map(i=>esc(i.name)+' ×'+esc(i.qty)).join(' · ')}${o.address?' · '+esc(o.address):''}${o.phone?' · '+esc(o.phone):''}</small>
      ${webDetail}
      ${mapWarn.length?`<div class="webwarn">⚠️ POS ပစ္စည်း ချိတ်ဆက်မှု စစ်ရန်: ${mapWarn.map(w=>esc(w)).join(' · ')}</div>`:''}
@@ -455,7 +462,7 @@ function render(){normDb();
        <button class="minibtn" style="flex:1;padding:11px" onclick="orderStatus(${idArg},'ပို့ပြီး')">ပို့ပြီး ✓</button>
        <button class="minibtn danger" style="flex:1;padding:11px" onclick="orderStatus(${idArg},'ငြင်း')">COD ငြင်း</button></div>`:''}
      ${web&&o.websiteSync?`<div class="websync">Website sync: ${esc({pending:'စောင့်နေဆဲ',synced:'ပြီးပြီ ✓',failed:'မရသေး'}[o.websiteSync.status]||o.websiteSync.status||'')}</div>`:''}
-    </div>`}).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ — အောက်က ခလုတ်နဲ့ ထည့်ပါ</div>';
+    </div></div></div>`}).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ — အောက်က ခလုတ်နဲ့ ထည့်ပါ</div>';
   renderOrderGrid();
   const fd=document.getElementById('filterDate').value;
   const list=(fd?db.sales.filter(s=>s.day===fd):db.sales.slice().reverse());
