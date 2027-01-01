@@ -1014,7 +1014,7 @@ async function viewWebReceipt(id){
      <div><a href="${esc(safeUrl)}" target="_blank" rel="noopener">ပုံ အပြည့် ကြည့်မည်</a></div>
      ${webOcrHtml(ocr)}`);
   }catch(e){
-    openWebSheet(`<h3>🧾 စရံပြေစာ</h3><p class="webmsg">ပြေစာ ဆွဲမရပါ — ${esc((e&&e.message)||'လိုင်း စစ်ပါ')}</p>`);
+    const _m=(e&&e.message)||'';openWebSheet(`<h3>🧾 စရံပြေစာ</h3><p class="webmsg">${_m.includes('receipt_not_uploaded')?'Customer က စရံပြေစာ မတင်ထားပါ — ငွေလွှဲထားတာ ကိုယ်တိုင် စစ်ပါ':'ပြေစာ ဆွဲမရပါ — လိုင်း စစ်ပြီး ထပ်နှိပ်ပါ'}</p>`);
   }
 }
 function lastCloseTs(){const cs=db.closings.filter(c=>branches().length<2||(c.branchId||'main')===curBranchId());return cs.length?cs[cs.length-1].ts:0}
