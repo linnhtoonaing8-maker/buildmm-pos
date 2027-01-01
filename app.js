@@ -410,7 +410,7 @@ function saveSettings(){
     address:document.getElementById('setAddress').value.trim(),footer:document.getElementById('setFooter').value.trim()||'ကျေးဇူးတင်ပါတယ်',businessDayStart:(document.getElementById('setDayStart')||{}).value||prev.businessDayStart||'06:00'};
   save();applySettings();toast('ဆိုင်အချက်အလက် သိမ်းပြီးပြီ ✓');
 }
-let orderTab='wait';
+let orderTab='wait';let prepOpen=false;function togglePrep(){prepOpen=!prepOpen;render()}
 function orderGroup(o){return o.status==='အတည်ပြုပြီး'||o.status==='ပို့ပြီး'?'ok':o.status==='ငွေမဝင်ပါ'||o.status==='ငြင်း'?'fail':'wait'}
 function setOrderTab(t){orderTab=t;render()}
 function deleteOrder(id){const o=db.onlineOrders.find(x=>String(x.id)===String(id));if(!o)return;
@@ -478,7 +478,9 @@ function render(){normDb();
   renderCart();
   const _tabs=[['wait','🆕 ငွေစစ်ရန်'],['ok','✅ အတည်ပြု'],['fail','❌ ငွေမဝင်'],['all','📋 အားလုံး']];
   document.getElementById('orderTabs').innerHTML=_tabs.map(([k,l])=>`<button class="ordertab ${orderTab===k?'on':''}" onclick="setOrderTab('${k}')">${l}<b>${k==='all'?db.onlineOrders.length:db.onlineOrders.filter(o=>orderGroup(o)===k).length}</b></button>`).join('');
-  let _lastDay='';document.getElementById('orderList').innerHTML=orderSeqList().filter(x=>orderTab==='all'||orderGroup(x.o)===orderTab).map(({o,seq,day,count})=>{const dayHead=day!==_lastDay?(_lastDay=day,`<div class="dayhead"><b>📅 ${dayLabel(day)}</b><span class="daycount">အော်ဒါ ${count} ခု</span><i></i></div>`):'';
+  let _prep='';if(orderTab==='ok'){const _byDay={};orderSeqList().filter(x=>orderGroup(x.o)==='ok').forEach(({o,day})=>{const d=_byDay[day]=_byDay[day]||{orders:0,items:{}};d.orders++;(o.items||[]).forEach(i=>d.items[i.name]=(d.items[i.name]||0)+(i.qty||0))});
+    _prep=`<button class="prepbtn" onclick="togglePrep()">📦 ပို့ရမယ့် ပစ္စည်းစာရင်း ကြည့်မယ် <span>${prepOpen?'⌃':'⌄'}</span></button>`+(prepOpen?Object.keys(_byDay).sort().reverse().map(day=>{const d=_byDay[day];const rows=Object.entries(d.items).sort((a,b)=>b[1]-a[1]);return `<div class="prepbox"><b>📦 ${dayLabel(day)} ပို့ရမယ့် ပစ္စည်းစာရင်း</b><small>အတည်ပြုပြီး အော်ဒါ ${d.orders} ခုက စုစုပေါင်း</small>${rows.map(([n,q])=>`<div class="preprow"><span>${esc(n)}</span><b>× ${q}</b></div>`).join('')}<div class="preptotal"><span>စုစုပေါင်း</span><span>${rows.reduce((a,r)=>a+r[1],0)} ခု</span></div></div>`}).join(''):'')}
+  let _lastDay='';document.getElementById('orderList').innerHTML=_prep+orderSeqList().filter(x=>orderTab==='all'||orderGroup(x.o)===orderTab).map(({o,seq,day,count})=>{const dayHead=day!==_lastDay?(_lastDay=day,`<div class="dayhead"><b>📅 ${dayLabel(day)}</b><span class="daycount">အော်ဒါ ${count} ခု</span><i></i></div>`):'';
     const refused=db.onlineOrders.filter(x=>x.phone&&x.phone===o.phone&&x.status==='ငြင်း').length;
     const web=isWebsiteOrder(o),webWait=isWebAwaiting(o),mapWarn=web?webMapWarnings(o):[];
     const idArg=esc(JSON.stringify(o.id)); /* string-ID safe: 'web_ZUU-…' stays quoted, manual numeric id stays numeric */
