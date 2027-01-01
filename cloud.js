@@ -62,6 +62,7 @@ function startListeners(uid){
    let changed=false;
    snap.docChanges().forEach(ch=>{
     const key=col+'/'+ch.doc.id;
+    if(((db.settings||{}).deletedKeys||[]).includes(key)&&ch.type!=='removed')return;
     if(ch.type==='removed'){db[col]=db[col].filter((it,i)=>itemKey(col,it,i)!==ch.doc.id);delete cloudCache[key];changed=true}
     else if(cloudCache[key]!==JSON.stringify(ch.doc.data())){
      cloudCache[key]=JSON.stringify(ch.doc.data());
@@ -127,8 +128,8 @@ async function cloudPushNow(){
   });
   /* Website bridge orders are owned by the bridge, not this POS: never sweep-delete onlineOrders/web_*,
      even if a stale local copy has not seen them yet. Also drop any such key recorded before this guard. */
-  if(db.settings&&Array.isArray(db.settings.deletedKeys))db.settings.deletedKeys=db.settings.deletedKeys.filter(k=>!String(k).startsWith('onlineOrders/web_'));
-  Object.keys(cloudCache).forEach(key=>{if(key.startsWith('onlineOrders/web_'))return;if(!seen.has(key)){db.settings=db.settings||{};db.settings.deletedKeys=[...new Set([...(db.settings.deletedKeys||[]),key])].slice(-500);const[col,id]=key.split('/');ops.push(b=>b.delete(base.collection(col).doc(id)));pendingCache[key]=null}});
+  /* explicit user delete of a payment-failed Website order is honoured via deletedKeys below */
+  Object.keys(cloudCache).forEach(key=>{if(key.startsWith('onlineOrders/web_')&&!((db.settings||{}).deletedKeys||[]).includes(key))return;if(!seen.has(key)){db.settings=db.settings||{};db.settings.deletedKeys=[...new Set([...(db.settings.deletedKeys||[]),key])].slice(-500);const[col,id]=key.split('/');ops.push(b=>b.delete(base.collection(col).doc(id)));pendingCache[key]=null}});
   for(let i=0;i<ops.length;i+=400){
    const batch=firebase.firestore().batch();
    ops.slice(i,i+400).forEach(op=>op(batch));

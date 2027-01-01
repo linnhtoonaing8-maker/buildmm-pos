@@ -232,3 +232,9 @@ label{margin-bottom:4px}
 .seqbox b{font-size:28px;line-height:1.05}
 .ordermain{flex:1;min-width:0}
 .ordertime{color:var(--mut);font-size:12px;font-weight:700}
+
+.ordertabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#eef2f7;padding:6px;border-radius:16px;margin-top:16px}
+.ordertab{border:0;background:transparent;border-radius:11px;padding:10px 2px;font:inherit;font-weight:700;cursor:pointer;color:#334155}
+.ordertab b{display:block;font-size:18px}
+.ordertab.on{background:#0f2a43;color:#fff}
+.viberbadge{background:#ede9fe;color:#6d28d9;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700}
