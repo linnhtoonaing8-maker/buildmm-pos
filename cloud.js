@@ -80,24 +80,25 @@ async function cloudPull(uid){
   const base=firebase.firestore().collection('shops').doc(uid);
   let local=null;
   try{local=JSON.parse(localStorage.getItem('buildmmposv4:'+uid)||'null')}catch(e){}
+  if(local&&local.onlineOrders){dbOwner=uid;db=local;render()} /* show cached orders instantly, refresh in background */
   const meta=await base.collection('meta').doc('settings').get();
   dbOwner=uid;
   if(meta.exists){
    const assembled=emptyDb();assembled.settings=meta.data().settings;assembled.updatedAt=meta.data().updatedAt||0;
-   for(const col of COLLECTIONS){
+   await Promise.all(COLLECTIONS.map(async col=>{
     const snap=await base.collection(col).get();
     snap.forEach(d=>{const data=d.data();if(col==='onlineOrders'&&data.id==null)data.id=d.id;assembled[col].push(data);cloudCache[col+'/'+d.id]=JSON.stringify(d.data())});
-   }
+   }));
    db=assembled;
    if(local){for(const col of COLLECTIONS){const ids=new Set(db[col].map((it,i)=>itemKey(col,it,i)));
     (local[col]||[]).forEach((it,i)=>{const k=itemKey(col,it,i);if(!ids.has(k)&&!((db.settings||{}).deletedKeys||[]).includes(col+'/'+k))db[col].push(it)})}}
-   persistLocal();render();await cloudPushNow();toast('Cloud data ဆွဲယူပြီးပြီ ✓')
+   persistLocal();render();cloudPushNow();toast('Cloud data ဆွဲယူပြီးပြီ ✓')
   }else{
    const old=await base.get();
    if(old.exists&&old.data().data){db=JSON.parse(old.data().data)}
    else if(local){db=local}
    else{db=emptyDb()}
-   persistLocal();render();await cloudPushNow();
+   persistLocal();render();cloudPushNow();
   }
   if(cloudUser&&cloudUser.uid===uid)startListeners(uid);
  }catch(e){console.log('cloud pull',e);const st=document.getElementById('syncStatus');if(st)st.textContent='Cloud: ဆွဲယူမရဘူး — လိုင်း စစ်ပါ'}

@@ -462,7 +462,7 @@ function render(){normDb();
        <button class="minibtn" style="flex:1;padding:11px" onclick="orderStatus(${idArg},'ပို့ပြီး')">ပို့ပြီး ✓</button>
        <button class="minibtn danger" style="flex:1;padding:11px" onclick="orderStatus(${idArg},'ငြင်း')">COD ငြင်း</button></div>`:''}
      ${web&&o.websiteSync?`<div class="websync">Website sync: ${esc({pending:'စောင့်နေဆဲ',synced:'ပြီးပြီ ✓',failed:'မရသေး'}[o.websiteSync.status]||o.websiteSync.status||'')}</div>`:''}
-    </div></div></div>`}).join('')||'<div class="empty">အော်ဒါ မရှိသေးပါ — အောက်က ခလုတ်နဲ့ ထည့်ပါ</div>';
+    </div></div></div>`}).join('')||'<div class="empty">'+(typeof cloudReady!=='undefined'&&!cloudReady?'အော်ဒါတွေ ဆွဲယူနေပါတယ်…':'အော်ဒါ မရှိသေးပါ — အောက်က ခလုတ်နဲ့ ထည့်ပါ')+'</div>';
   renderOrderGrid();
   const fd=document.getElementById('filterDate').value;
   const list=(fd?db.sales.filter(s=>s.day===fd):db.sales.slice().reverse());
