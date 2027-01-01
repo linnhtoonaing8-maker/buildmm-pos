@@ -11,9 +11,10 @@ function sampleDb(shop){const d=emptyDb(shop);d.products=[
  {id:5,name:'ကြက်တောင်ပံ',price:16500,cost:11000,stock:5,barcode:'8901111111115'},
  {id:6,name:'၃မျိုးဆက် အိုးစိမ်ဗူး',price:25000,cost:17000,stock:23,barcode:'8901111111116'}];
  d.isSample=true;return d}
-function persistLocal(){if(dbOwner)localStorage.setItem('buildmmposv4:'+dbOwner,JSON.stringify(db))}
+function persistLocal(){if(dbOwner){localStorage.setItem('buildmmposv4:'+dbOwner,JSON.stringify(db));localStorage.setItem('buildmmposv4_owner',dbOwner)}}
 function stopListeners(){cloudUnsubs.forEach(f=>{try{f()}catch(e){}});cloudUnsubs=[]}
 try{
+ if(localStorage.getItem('buildmmposv4_owner')&&db&&db.onlineOrders)document.getElementById('loginOverlay').style.display='none';
  firebase.initializeApp(firebaseConfig);
  firebase.firestore().enablePersistence({synchronizeTabs:true}).catch(()=>{});
  firebase.auth().onAuthStateChanged(async u=>{
@@ -72,7 +73,7 @@ function startListeners(uid){
      changed=true;
     }
    });
-   if(changed){persistLocal();render()}
+   if(changed){persistLocal();clearTimeout(window._renderT);window._renderT=setTimeout(render,120)}
   }));
  });
 }
@@ -93,13 +94,13 @@ async function cloudPull(uid){
    db=assembled;
    if(local){for(const col of COLLECTIONS){const ids=new Set(db[col].map((it,i)=>itemKey(col,it,i)));
     (local[col]||[]).forEach((it,i)=>{const k=itemKey(col,it,i);if(!ids.has(k)&&!((db.settings||{}).deletedKeys||[]).includes(col+'/'+k))db[col].push(it)})}}
-   persistLocal();render();cloudPushNow();toast('Cloud data ဆွဲယူပြီးပြီ ✓')
+   persistLocal();render();setTimeout(cloudPushNow,1500);toast('Cloud data ဆွဲယူပြီးပြီ ✓')
   }else{
    const old=await base.get();
    if(old.exists&&old.data().data){db=JSON.parse(old.data().data)}
    else if(local){db=local}
    else{db=emptyDb()}
-   persistLocal();render();cloudPushNow();
+   persistLocal();render();setTimeout(cloudPushNow,1500);
   }
   if(cloudUser&&cloudUser.uid===uid)startListeners(uid);
  }catch(e){console.log('cloud pull',e);const st=document.getElementById('syncStatus');if(st)st.textContent='Cloud: ဆွဲယူမရဘူး — လိုင်း စစ်ပါ'}

@@ -115,7 +115,7 @@ const webDeliveryLabel=t=>({home:'အိမ်အရောက် ပို့ရ
 const orderRemaining=o=>isWebsiteOrder(o)?(o.collectAmount!=null?o.collectAmount:Math.max(0,(o.total||0)-(o.paidClaimed||0))):(o.total||0)-(o.deposit||0);
 const webMapWarnings=o=>[...(Array.isArray(o.mappingWarnings)?o.mappingWarnings:[]),
   ...(o.items||[]).filter(i=>i.mappingStatus&&!['mapped','ok','matched'].includes(String(i.mappingStatus).toLowerCase())).map(i=>(i.name||'ပစ္စည်း')+' — POS ပစ္စည်း မတွေ့')];
-let db=JSON.parse(localStorage.getItem('buildmmposv4')||'null');
+let db=null;try{const _o=localStorage.getItem('buildmmposv4_owner');db=JSON.parse(localStorage.getItem(_o?'buildmmposv4:'+_o:'buildmmposv4')||'null')}catch(e){}
 function normDb(){if(!db)return;['products','sales','customers','orders','onlineOrders','stockLog','closings','repayments','staff'].forEach(k=>{if(!Array.isArray(db[k]))db[k]=[]});db.settings=db.settings||{}}normDb();
 if(!db){
   db={products:[
