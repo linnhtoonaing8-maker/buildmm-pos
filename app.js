@@ -349,7 +349,7 @@ function orderCanvas(o){
   if(o.ts)lines.push({t:'ရက်စွဲ: '+new Date(o.ts).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Yangon'}),sz:25});
   lines.push({dash:1});
   lines.push({t:'မှာယူသည့်ပစ္စည်းများ',sz:23});
-  (o.items||[]).forEach(i=>lines.push({t:i.name+' × '+i.qty,r:fmt(i.price*i.qty)+' ကျပ်',sz:27}));
+  (o.items||[]).forEach(i=>lines.push({t:i.name+' × '+i.qty,r:'= '+fmt(i.price*i.qty)+' ကျပ်',sz:27}));
   lines.push({solid:1});
   const prodTotal=(o.items||[]).reduce((a,i)=>a+i.price*i.qty,0);
   lines.push({t:'ပစ္စည်းဖိုး',r:fmt(prodTotal)+' ကျပ်',sz:27});
