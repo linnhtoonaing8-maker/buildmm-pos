@@ -335,30 +335,46 @@ function downloadReceipt(){
 }
 
 function orderCanvas(o){
-  const W=576,pad=24,lh=44;const st=db.settings;
-  const lines=[];
-  lines.push({t:st.shopName||'BuildMM POS',c:1,b:1,sz:34});
-  if(st.phone)lines.push({t:st.phone,c:1,sz:24});
-  lines.push({t:'-'.repeat(34),c:1,sz:11});
-  lines.push({t:'အမည်: '+(o.name||'-'),b:1,sz:28});
-  if(o.phone)lines.push({t:'ဖုန်း: '+o.phone,b:1,sz:28});
-  if(o.address){const a=o.address;for(let i=0;i<a.length;i+=26)lines.push({t:(i===0?'လိပ်စာ: ':'')+a.slice(i,i+26),sz:26})}
-  lines.push({t:'-'.repeat(34),c:1,sz:11});
-  o.items.forEach(i=>lines.push({t:i.name+' x'+i.qty,r:fmt(i.price*i.qty),sz:26}));
-  if(o.deli)lines.push({t:'Deli ခ',r:fmt(o.deli),sz:26});
-  lines.push({t:'စုစုပေါင်း',r:fmt(o.total),b:1,sz:28});
-  if(o.deposit)lines.push({t:'စရံ ရပြီး'+(o.depMethod?' ('+o.depMethod+')':''),r:'-'+fmt(o.deposit),sz:26});
-  /* claimed amount only while awaiting verification — after Confirm the verified deposit line above is the one that counts */
-  if(isWebAwaiting(o)&&o.paidClaimed>0)lines.push({t:'ငွေလွှဲထားသည်ဟု ပြောထား',r:'-'+fmt(o.paidClaimed),sz:26});
-  lines.push({t:'ကျန်ငွေ ကောက်ရန်',r:fmt(Math.max(0,orderRemaining(o))),b:1,sz:32});
-  lines.push({t:'-'.repeat(34),c:1,sz:11});
-  lines.push({t:st.footer||'ကျေးဇူးတင်ပါတယ်',c:1,sz:24});
-  const cv=document.createElement('canvas');cv.width=W;cv.height=lines.length*lh+56;
-  const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.fillStyle='#000';
-  let y=48;lines.forEach(ln=>{x.font='bold '+(ln.sz||26)+'px sans-serif';
+  const W=576,pad=28;const lines=[];
+  const payLabel=o.paymentMethod?webPayLabel(o.paymentMethod):(o.source||'');
+  lines.push({t:'Zuu Online Shop',c:1,sz:38});
+  if(isWebsiteOrder(o))lines.push({t:'အော်ဒါနံပါတ်: '+String(o.id).replace(/^web_/,''),c:1,sz:26});
+  if(payLabel)lines.push({t:payLabel,c:1,sz:24});
+  lines.push({dash:1});
+  lines.push({t:'အမည်: '+(o.name||'-'),sz:29});
+  if(o.phone)lines.push({t:'ဖုန်း: '+o.phone,sz:29});
+  if(o.township)lines.push({t:'မြို့နယ်: '+o.township,sz:29});
+  if(o.busGate)lines.push({t:'ကားဂိတ်: '+o.busGate,sz:29});
+  if(o.address){const a=o.address;for(let i=0;i<a.length;i+=24)lines.push({t:(i===0?'လိပ်စာ: ':'')+a.slice(i,i+24),sz:27})}
+  if(o.ts)lines.push({t:'ရက်စွဲ: '+new Date(o.ts).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Yangon'}),sz:25});
+  lines.push({dash:1});
+  lines.push({t:'မှာယူသည့်ပစ္စည်းများ',sz:23});
+  (o.items||[]).forEach(i=>lines.push({t:i.name+' × '+i.qty,r:fmt(i.price*i.qty)+' ကျပ်',sz:27}));
+  lines.push({solid:1});
+  const prodTotal=(o.items||[]).reduce((a,i)=>a+i.price*i.qty,0);
+  lines.push({t:'ပစ္စည်းဖိုး',r:fmt(prodTotal)+' ကျပ်',sz:27});
+  if(o.deli)lines.push({t:o.busGate?'ဂိတ်ပို့ခ':'ပို့ခ',r:fmt(o.deli)+' ကျပ်',sz:27});
+  lines.push({t:'စုစုပေါင်း',r:fmt(o.total)+' ကျပ်',sz:29});
+  const paid=o.deposit>0?o.deposit:(o.paidClaimed||0);
+  if(paid)lines.push({t:(o.paymentMethod==='full_product'?'ပစ္စည်းဖိုး ပေးပြီး':o.paymentMethod==='deposit'?'စရံ ပေးပြီး':'ပေးပြီး'),r:fmt(paid)+' ကျပ်',sz:27});
+  const collect=Math.max(0,orderRemaining(o));
+  lines.push({box:collect});
+  lines.push({t:'ကျေးဇူးတင်ပါတယ်',c:1,sz:25});
+  const H=lines.reduce((a,l)=>a+(l.box!=null?150:l.dash||l.solid?28:46),70);
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';x.strokeStyle='#000';
+  let y=52;lines.forEach(ln=>{
+    if(ln.dash){if(x.setLineDash)x.setLineDash([8,7]);x.lineWidth=2;x.beginPath();x.moveTo(pad,y-14);x.lineTo(W-pad,y-14);x.stroke();if(x.setLineDash)x.setLineDash([]);y+=28;return}
+    if(ln.solid){x.lineWidth=3;x.beginPath();x.moveTo(pad,y-14);x.lineTo(W-pad,y-14);x.stroke();y+=28;return}
+    if(ln.box!=null){x.lineWidth=4;if(x.strokeRect)x.strokeRect(pad,y-32,W-pad*2,128);
+      x.textAlign='center';x.font='bold 25px sans-serif';x.fillText('Deli ကောက်ခံရမည့်ငွေ',W/2,y+8);
+      x.font='bold 52px sans-serif';x.fillText(fmt(ln.box)+' ကျပ်',W/2,y+68);
+      if(ln.box===0){x.font='bold 27px sans-serif';x.fillText('ငွေ မကောက်ပါနှင့်',W/2,y+108)}
+      y+=150;return}
+    x.font='bold '+(ln.sz||27)+'px sans-serif';
     if(ln.c){x.textAlign='center';x.fillText(ln.t,W/2,y)}else{x.textAlign='left';x.fillText(ln.t,pad,y);
       if(ln.r){x.textAlign='right';x.fillText(ln.r,W-pad,y)}}
-    y+=lh;});
+    y+=46;});
   return cv;
 }
 function printOrder(id){
