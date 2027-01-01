@@ -345,11 +345,11 @@ function orderCanvas(o){
   if(o.phone)lines.push({t:'ဖုန်း: '+o.phone,sz:29});
   if(o.township)lines.push({t:'မြို့နယ်: '+o.township,sz:29});
   if(o.busGate)lines.push({t:'ကားဂိတ်: '+o.busGate,sz:29});
-  if(o.address){const a=o.address;for(let i=0;i<a.length;i+=24)lines.push({t:(i===0?'လိပ်စာ: ':'')+a.slice(i,i+24),sz:27})}
+  if(o.address)lines.push({t:'လိပ်စာ: '+o.address,sz:27,wrap:1})
   if(o.ts)lines.push({t:'ရက်စွဲ: '+new Date(o.ts).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Yangon'}),sz:25});
   lines.push({dash:1});
   lines.push({t:'မှာယူသည့်ပစ္စည်းများ',sz:23});
-  (o.items||[]).forEach(i=>lines.push({t:i.name+' × '+i.qty,r:'= '+fmt(i.price*i.qty)+' ကျပ်',sz:27}));
+  (o.items||[]).forEach(i=>lines.push({t:i.name+' -'+i.qty,r:'= '+fmt(i.price*i.qty)+' ကျပ်',sz:27,wrap:1}));
   lines.push({solid:1});
   const prodTotal=(o.items||[]).reduce((a,i)=>a+i.price*i.qty,0);
   lines.push({t:'ပစ္စည်းဖိုး',r:fmt(prodTotal)+' ကျပ်',sz:27});
@@ -360,7 +360,7 @@ function orderCanvas(o){
   const collect=Math.max(0,orderRemaining(o));
   lines.push({box:collect});
   lines.push({t:'ကျေးဇူးတင်ပါတယ်',c:1,sz:25});
-  const H=lines.reduce((a,l)=>a+(l.box!=null?150:l.dash||l.solid?28:46),70);
+  const H=lines.reduce((a,l)=>a+(l.box!=null?150:l.dash||l.solid?28:l.wrap?92:46),70);
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;
   const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';x.strokeStyle='#000';
   let y=52;lines.forEach(ln=>{
@@ -372,6 +372,11 @@ function orderCanvas(o){
       if(ln.box===0){x.font='bold 27px sans-serif';x.fillText('ငွေ မကောက်ပါနှင့်',W/2,y+108)}
       y+=150;return}
     x.font='bold '+(ln.sz||27)+'px sans-serif';
+    if(ln.wrap&&x.measureText){const maxW=W-pad*2-(ln.r?x.measureText(ln.r).width+18:0);const words=String(ln.t).split(/\s+/);let cur='';const rows=[];
+      words.forEach(w=>{const t=cur?cur+' '+w:w;if(x.measureText(t).width>maxW&&cur){rows.push(cur);cur=w}else cur=t});if(cur)rows.push(cur);
+      x.textAlign='left';rows.forEach((r,i)=>x.fillText(r,pad,y+i*42));
+      if(ln.r){x.textAlign='right';x.fillText(ln.r,W-pad,y+(rows.length-1)*42)}
+      y+=Math.max(46,rows.length*42+8);return}
     if(ln.c){x.textAlign='center';x.fillText(ln.t,W/2,y)}else{x.textAlign='left';x.fillText(ln.t,pad,y);
       if(ln.r){x.textAlign='right';x.fillText(ln.r,W-pad,y)}}
     y+=46;});
