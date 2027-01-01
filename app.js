@@ -112,7 +112,7 @@ const isWebsiteOrder=o=>!!o&&(o.source==='Website'||String(o.id||'').startsWith(
 const isWebAwaiting=o=>isWebsiteOrder(o)&&o.status==='ငွေစစ်ရန်';
 const webPayLabel=m=>({deposit:'စရံ လွှဲထား',full_product:'ပစ္စည်းဖိုး အပြည့် လွှဲထား',full_all:'ပစ္စည်း + ပို့ခ အပြည့် လွှဲထား',bus_gate:'ကားဂိတ် ပို့ရန်'}[m]||m||'');
 const webDeliveryLabel=t=>({home:'အိမ်အရောက် ပို့ရန်',bus_gate:'ကားဂိတ် ချရန်',pickup:'ဆိုင်မှာ လာယူရန်'}[t]||'');
-const orderRemaining=o=>isWebsiteOrder(o)?(o.collectAmount!=null?o.collectAmount:Math.max(0,(o.total||0)-(o.paidClaimed||0))):(o.total||0)-(o.deposit||0);
+const orderRemaining=o=>o.status==='ငွေမဝင်ပါ'?0:isWebsiteOrder(o)?(o.collectAmount!=null?o.collectAmount:Math.max(0,(o.total||0)-(o.paidClaimed||0))):Math.max(0,(o.total||0)-((o.deposit||0)>0?o.deposit:(o.paidClaimed||0)));
 const webMapWarnings=o=>[...(Array.isArray(o.mappingWarnings)?o.mappingWarnings:[]),
   ...(o.items||[]).filter(i=>i.mappingStatus&&!['mapped','ok','matched'].includes(String(i.mappingStatus).toLowerCase())).map(i=>(i.name||'ပစ္စည်း')+' — POS ပစ္စည်း မတွေ့')];
 let db=null;try{const _o=localStorage.getItem('buildmmposv4_owner');db=JSON.parse(localStorage.getItem(_o?'buildmmposv4:'+_o:'buildmmposv4')||'null')}catch(e){}
@@ -355,8 +355,8 @@ function orderCanvas(o){
   lines.push({t:'ပစ္စည်းဖိုး',r:fmt(prodTotal)+' ကျပ်',sz:27});
   if(o.deli)lines.push({t:o.busGate?'ဂိတ်ပို့ခ':'ပို့ခ',r:fmt(o.deli)+' ကျပ်',sz:27});
   lines.push({t:'စုစုပေါင်း',r:fmt(o.total)+' ကျပ်',sz:29});
-  const paid=o.deposit>0?o.deposit:(o.paidClaimed||0);
-  if(paid)lines.push({t:(o.paymentMethod==='full_product'?'ပစ္စည်းဖိုး ပေးပြီး':o.paymentMethod==='deposit'?'စရံ ပေးပြီး':'ပေးပြီး'),r:fmt(paid)+' ကျပ်',sz:27});
+  const paid=o.status==='ငွေမဝင်ပါ'?0:(o.deposit>0?o.deposit:(o.paidClaimed||0));const paidLabel=o.deposit>0?(o.paymentMethod==='full_product'?'ပစ္စည်းဖိုး ပေးပြီး':o.paymentMethod==='deposit'?'စရံ ပေးပြီး':'ပေးပြီး'):'ငွေလွှဲထားသည်ဟု ပြောထား';
+  if(paid)lines.push({t:paidLabel,r:fmt(paid)+' ကျပ်',sz:27});
   const collect=Math.max(0,orderRemaining(o));
   lines.push({box:collect});
   lines.push({t:'ကျေးဇူးတင်ပါတယ်',c:1,sz:25});
@@ -436,7 +436,7 @@ function confirmManualOrder(id){const o=db.onlineOrders.find(x=>String(x.id)===S
  lines.forEach(({i,p})=>{addStockOf(p,-i.qty,saleBranch(o));logStock(p,-i.qty,'အော်ဒါ',(o.source||'')+' '+(o.name||''),saleBranch(o))});
  o.status='အတည်ပြုပြီး';o.deposit=verified;o.depMethod=verified>0?(o.depMethod||'ငွေသား'):'';o.depositTs=now;o.collectAmount=collect;o.stockDeducted=true;o.saleRecorded=true;o.confirmedAt=now;
  const cost=lines.reduce((a,{i,p})=>a+p.cost*i.qty,0);
- db.sales.push({id:'manual_sale_'+o.id,ts:now,day:todayKey(),time:new Date(now).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items:lines.map(({i,p})=>({name:p.name,qty:i.qty,price:i.price,cost:p.cost,productId:p.id})),subtotal:o.total,discount:0,total:o.total,profit:o.total-cost,pay:'ရော',split:{cash:collect,kpay:0,wave:0,credit:0},cust:null,staff:currentStaff,source:o.source,onlineOrder:o.id,deposit:verified,depMethod:o.depMethod,collectAmount:collect,branch:branchName(saleBranch(o)),branchId:saleBranch(o)});
+ db.sales.push({id:'manual_sale_'+o.id,ts:now,day:todayKey(),time:new Date(now).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items:lines.map(({i,p})=>({name:p.name,qty:i.qty,price:i.price,cost:p.cost,productId:p.id})),subtotal:o.total,discount:0,total:o.total,profit:(o.total-(o.deli||0))-cost,pay:'ရော',split:{cash:collect,kpay:0,wave:0,credit:0},cust:null,staff:currentStaff,source:o.source,onlineOrder:o.id,deposit:verified,depMethod:o.depMethod,collectAmount:collect,branch:branchName(saleBranch(o)),branchId:saleBranch(o)});
  save();render();return{ok:true,order:o}}
 function askManualConfirm(id){const o=db.onlineOrders.find(x=>String(x.id)===String(id));if(!o)return;
  if(!confirm('အတည်ပြုမလား?\nStock လျော့ပြီး အရောင်း/အမြတ် စာရင်းဝင်မယ်'))return;
@@ -448,7 +448,7 @@ function render(){normDb();
   applySettings();renderBranchBar();
   const d=new Date();
   document.getElementById('todayLabel').textContent='ဒီနေ့ · '+d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-  const ts=paidToday(),sum=ts.reduce((a,s)=>a+s.total-(s.split?s.split.credit:0),0),prof=ts.reduce((a,s)=>a+(s.total>0?s.profit*(s.total-(s.split?s.split.credit:0))/s.total:s.profit),0);
+  const ts=paidToday(),recv=s=>s.onlineOrder?(s.deposit||0):s.total-(s.split?s.split.credit:0),sum=ts.reduce((a,s)=>a+recv(s),0),prof=ts.reduce((a,s)=>a+(s.total>0?s.profit*recv(s)/s.total:s.profit),0);
   document.getElementById('kSales').textContent='MMK '+fmt(sum);
   document.getElementById('kSalesSub').textContent='အရောင်း '+ts.length+' ခု ပြီးစီး';
   document.getElementById('kProfit').textContent=isOwner()?fmt(prof):'•••';
@@ -813,7 +813,7 @@ function orderStatus(id,status){
   o.status=status;if(status==='ငြင်း'&&o.deposit>0)o.depositToReturn=o.deposit;
   if(status==='ပို့ပြီး'&&!o.saleRecorded){o.saleRecorded=true;const bal=Math.max(0,o.total-(o.deposit||0));
    const cost=o.items.reduce((a,i)=>a+(i.cost||0)*i.qty,0);
-   db.sales.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items:o.items,subtotal:o.total,discount:0,total:o.total,profit:o.total-cost,pay:'ရော',split:{cash:bal,kpay:0,wave:0,credit:0},cust:null,staff:currentStaff,onlineOrder:o.id,branch:branchName(saleBranch(o)),branchId:saleBranch(o)});}
+   db.sales.push({id:Date.now()+Math.random(),ts:Date.now(),day:todayKey(),time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),items:o.items,subtotal:o.total,discount:0,total:o.total,profit:(o.total-(o.deli||0))-cost,pay:'ရော',split:{cash:bal,kpay:0,wave:0,credit:0},cust:null,staff:currentStaff,onlineOrder:o.id,branch:branchName(saleBranch(o)),branchId:saleBranch(o)});}
   save();render();toast(status==='ပို့ပြီး'?'ပို့ပြီး မှတ်ပြီ ✓':'ငြင်းတာ မှတ်ပြီ · Stock ပြန်တိုးပြီ');
 }
 /* ================= Phase 2 (TEST): Website order Confirm / payment-failed =================
@@ -906,7 +906,7 @@ function confirmWebsiteOrder(id,verifiedInput){
   const sale={id:webSaleId(o),ts:now,day:todayKey(),
     time:new Date(now).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),
     items:res.lines.map(l=>({name:l.product.name,qty:l.qty,price:l.price,cost:l.cost,productId:l.product.id})),
-    subtotal:totalR,discount:0,total:totalR,profit:totalR-res.itemsCost, /* delivery fee sits in total, as manual orders */
+    subtotal:totalR,discount:0,total:totalR,profit:(totalR-(o.deli||0))-res.itemsCost,
     pay:'ရော',split:{cash:collect,kpay:0,wave:0,credit:0}, /* split = collect only; deposit counted via order */
     cust:null,staff:currentStaff,source:'Website',onlineOrder:o.id,orderNo:webOrderNo(o),
     deposit:verifiedPaid,depMethod,collectAmount:collect,branch:branchName('main'),branchId:'main'};
