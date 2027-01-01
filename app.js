@@ -886,8 +886,12 @@ function confirmWebsiteOrder(id,verifiedInput){
   if(!ownerOnly())return {ok:false,error:'ဆိုင်ရှင်ပဲ အတည်ပြုနိုင်တယ်'};
   if(curBranchId()!=='main')return {ok:false,error:'ဆိုင်မကြီးမှာပဲ အတည်ပြုနိုင်တယ် — အပေါ်မှာ ဆိုင်မကြီး ရွေးပါ'};
   if(!isWebAwaiting(o))return {ok:false,error:'ငွေစစ်ရန် အခြေအနေမှာ မရှိတော့ပါ'};
-  if(o.confirmedAt||o.saleRecorded||o.stockDeducted||db.sales.some(s=>String(s.id)===webSaleId(o)))
-    return {ok:false,error:'ဒီအော်ဒါ အတည်ပြုပြီးသား မှတ်တမ်း ရှိနေတယ် — နှစ်ခါ မလုပ်ပါ'};
+  const _exist=db.sales.find(s=>String(s.id)===webSaleId(o));
+  if(o.confirmedAt||o.saleRecorded||o.stockDeducted||_exist){
+    /* sale already recorded but status stuck in awaiting (sync overwrite): move status only, never double-count */
+    o.status='အတည်ပြုပြီး';o.stockDeducted=true;o.saleRecorded=true;
+    if(_exist){o.deposit=_exist.deposit||0;o.collectAmount=_exist.collectAmount||0;o.confirmedAt=o.confirmedAt||_exist.ts}
+    save();render();return {ok:true,recovered:true,order:o}}
   const total=Number(o.total);
   if(!Number.isFinite(total)||total<0)return {ok:false,error:'စုစုပေါင်း ပမာဏ မမှန်ပါ'};
   const totalR=Math.round(total);
