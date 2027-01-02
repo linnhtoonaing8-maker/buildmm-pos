@@ -509,7 +509,7 @@ function render(){normDb();
      <div class="prodrow"><b>${web?'ကောက်ခံရန် ကျန်ငွေ':'ကျန်ငွေ'} ${fmt(orderRemaining(o))} ကျပ်</b>
      <span class="${o.status==='ပို့ပြီး'||o.status==='အတည်ပြုပြီး'?'tag':o.status==='ငြင်း'||o.status==='ငွေမဝင်ပါ'?'tag3':webWait?'tag2':o.deposit>0?'tag':'tag2'}">${webWait?'ငွေစစ်ရန်':o.status!=='စောင့်'?esc(o.status):o.deposit>0?'စရံရပြီး '+fmt(o.deposit)+(o.depMethod?' ('+esc(o.depMethod)+')':''):'စရံစောင့်'}</span></div>
      ${refused&&o.status==='စောင့်'?`<div style="margin-top:8px"><span class="tag3">COD ငြင်းဖူး ${refused} ကြိမ် — စရံကြိုတောင်းပါ</span></div>`:''}
-     <div style="display:flex;gap:8px;margin-top:11px"><button class="minibtn" style="flex:1;padding:11px" onclick="printOrder(${idArg})">🖨 ဘောင်ချာ ထုတ်မည်</button></div>
+     <div style="display:flex;gap:8px;margin-top:11px"><button class="minibtn" style="flex:1;padding:11px" onclick="printOrder(${idArg})">🖨 ဘောင်ချာ ထုတ်မည်</button>${web&&!webWait&&isOwner()?`<button class="minibtn" style="flex:1;padding:11px" onclick="viewWebReceipt(${idArg})">🧾 ငွေလွှဲပြေစာ ကြည့်မည်</button>`:''}</div>
      ${webWait?(isOwner()?`<div class="webacts">
        <button class="minibtn" onclick="viewWebReceipt(${idArg})">🧾 စရံပြေစာ ကြည့်မည်</button>
        <button class="minibtn webok" onclick="openWebConfirm(${idArg})">✅ အတည်ပြုမယ်</button>
